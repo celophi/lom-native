@@ -49,6 +49,7 @@ constexpr char hd_menu_key[] = "hd_menu=";
 constexpr char hd_saves_key[] = "hd_saves=";
 constexpr char hd_hero_select_key[] = "hd_hero_select=";
 constexpr char hd_dialog_key[] = "hd_dialog=";
+constexpr char hd_shop_key[] = "hd_shop=";
 constexpr char hd_movies_key[] = "hd_movies=";
 constexpr char remaster_music_key[] = "remaster_music=";
 constexpr char arranged_music_key[] = "arranged_music=";
@@ -124,6 +125,7 @@ constexpr Field fields[] = {
     {hd_hero_select_key, boolean_value_count, [](const Preferences& p) { return int{p.hd_hero_select}; },
      [](Preferences& p, int v) { p.hd_hero_select = v != 0; }},
     {hd_dialog_key, boolean_value_count, [](const Preferences& p) { return int{p.hd_dialog}; }, [](Preferences& p, int v) { p.hd_dialog = v != 0; }},
+    {hd_shop_key, boolean_value_count, [](const Preferences& p) { return int{p.hd_shop}; }, [](Preferences& p, int v) { p.hd_shop = v != 0; }},
     {hd_movies_key, boolean_value_count, [](const Preferences& p) { return int{p.hd_movies}; }, [](Preferences& p, int v) { p.hd_movies = v != 0; }},
     {remaster_music_key, boolean_value_count, [](const Preferences& p) { return int{p.remaster_music}; },
      [](Preferences& p, int v) { p.remaster_music = v != 0; }},
@@ -154,7 +156,7 @@ constexpr Field old_fields[] = {
      [](Preferences& p, int v)
      {
          p.hd_faces = p.hd_encyclopedia = p.hd_title = p.hd_name_entry = p.hd_world_select = p.hd_world_map = p.hd_menu = p.hd_saves = p.hd_hero_select =
-             p.hd_dialog = v != 0;
+             p.hd_dialog = p.hd_shop = v != 0;
      }},
     {old_soundtrack_key, soundtrack_value_count, nullptr,
      [](Preferences& p, int v)

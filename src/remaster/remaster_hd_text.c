@@ -25,12 +25,37 @@
 #define BOLD_LAST 0xDE
 #define BOLD_OFFSET 0x60
 #define OPEN_QUOTE 0x201C
+#define CLOSE_QUOTE 0x201D
+#define SYMBOL_FIRST 0xE0
 #define TEXT_CMD_TWO_SPACES 8
 #define TEXT_CMD_FOUR_SPACES 10
 #define PS1_W 320
 #define PS1_H 224
 #define HD_W 1440
 #define HD_H 1008
+
+static const uint32_t s_symbols[] = {0x25CB, 0xD7, 0x25B3, 0x25A1, 0x2665, 0x266A};
+
+/**
+ * @brief The character one of the PS1 font's own symbols is: its button marks, heart and note (GLYPH_CIRCLE on), and
+ *        its quotes, the opening one and '"', which it draws as a closing one.
+ * @param code The game's single-byte code.
+ * @return The character, a Unicode code point, or 0 when it isn't one of them.
+ */
+static uint32_t ps1_symbol(unsigned code)
+{
+    if (code == GLYPH_OPEN_QUOTE)
+    {
+        return OPEN_QUOTE;
+    }
+
+    if (code == '"')
+    {
+        return CLOSE_QUOTE;
+    }
+
+    return code >= SYMBOL_FIRST && code < SYMBOL_FIRST + sizeof(s_symbols) / sizeof(s_symbols[0]) ? s_symbols[code - SYMBOL_FIRST] : 0;
+}
 
 /**
  * @brief Add a character to UTF-8 being put together.
@@ -89,14 +114,14 @@ static int put_ascii(const char* s, char* out, size_t* at, size_t room)
 
 /**
  * @brief Turn the game's text into UTF-8 for the Remaster's fonts: its letters, the bolder capitals and letters names
- *        are written in (0x80 on), the PS1 font's extra accented letters, the letter pairs and short words it packs into
+ *        are written in (0x80 on), the PS1 font's symbols and quotes (ps1_symbol), its extra accented letters, the letter pairs and short words it packs into
  *        one character (0x14 " the", 0x16 "in", and so on), the Remaster's Japanese, Korean and Chinese characters,
  *        spaces, and colour changes, as LINE_COLOUR and a digit (0 the line's own colour, 1 to 8 the PS1's colours).
  * @param text The game's text.
  * @param out Where the UTF-8 goes.
  * @param room Bytes at @p out.
  * @param coloured Set to nonzero when it changes colour.
- * @return 0, or -1 when it has something else (a symbol, the Japanese disc's own text) or doesn't fit.
+ * @return 0, or -1 when it has something else (the Japanese disc's own text) or doesn't fit.
  */
 static int text_utf8(const unsigned char* text, char* out, size_t room, int* coloured)
 {
@@ -175,9 +200,9 @@ static int text_utf8(const unsigned char* text, char* out, size_t room, int* col
 
             continue;
         }
-        else if (c == GLYPH_OPEN_QUOTE)
+        else if (ps1_symbol(c))
         {
-            c = OPEN_QUOTE;
+            c = ps1_symbol(c);
         }
         else if (c >= BOLD_FIRST && c <= BOLD_LAST)
         {
@@ -382,7 +407,7 @@ int lom_remaster_menu_text(void* code, const unsigned char* text, int colour, in
 
 int lom_remaster_screen_text_hd(void)
 {
-    return lom_remaster_menu_hd() || lom_remaster_gname_layout();
+    return lom_remaster_menu_hd() || lom_remaster_gname_layout() || lom_remaster_shop_hd();
 }
 
 int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)
@@ -417,12 +442,11 @@ typedef struct
 static DialogLine s_dialog[DIALOG_WINDOWS][DIALOG_LINES];
 
 /**
- * @brief The character one of FIELD's letter codes is, for the Remaster's fonts: its letters, its open quote, the
- *        bolder capitals names are written in (0x80 on, the first a wide space), and, with the Remaster's text, the
- *        port's extra letters and Japanese, Korean and Chinese characters.
+ * @brief The character one of FIELD's letter codes is, for the Remaster's fonts: its letters, its symbols and quotes
+ *        (ps1_symbol), the bolder capitals names are written in (0x80 on, the first a wide space), and, with the
+ *        Remaster's text, the port's extra letters and Japanese, Korean and Chinese characters.
  * @param code The code, as FIELD's text has it.
- * @return The character, a Unicode code point, or 0 for one the fonts can't write (a symbol, the Japanese disc's own
- *         text).
+ * @return The character, a Unicode code point, or 0 for one the fonts can't write (the Japanese disc's own text).
  */
 static uint32_t field_char(int code)
 {
@@ -430,14 +454,14 @@ static uint32_t field_char(int code)
     (void)code;
     return 0;
 #else
+    if (code > 0 && code < 0x100 && ps1_symbol((unsigned)code))
+    {
+        return ps1_symbol((unsigned)code);
+    }
+
     if (code >= 0x20 && code <= 0x7E)
     {
         return (uint32_t)code;
-    }
-
-    if (code == GLYPH_OPEN_QUOTE)
-    {
-        return OPEN_QUOTE;
     }
 
     if (code >= DIALOG_WIDE_SPACE && code <= BOLD_LAST)

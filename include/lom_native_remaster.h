@@ -56,6 +56,7 @@ extern "C"
         LOM_REMASTER_SWITCH_SAVES,
         LOM_REMASTER_SWITCH_HERO_SELECT,
         LOM_REMASTER_SWITCH_DIALOG,
+        LOM_REMASTER_SWITCH_SHOP,
         LOM_REMASTER_SWITCH_COUNT
     };
 
@@ -491,6 +492,47 @@ extern "C"
      *        pushed in.
      */
     void lom_remaster_text_window_prompt(void* code, int frame);
+
+    /**
+     * @brief Start drawing a frame of the shop (lom_draw_shop_begin): from
+     *        here to lom_remaster_shop_end its windows, arrows and lettering are
+     *        the Remaster's, while Shops is on and its art is there.
+     * @return Nonzero when they are.
+     */
+    int lom_remaster_shop_begin(void);
+
+    /** @brief Stop drawing a frame of the shop (lom_draw_shop_end). */
+    void lom_remaster_shop_end(void);
+
+    /** @brief Nonzero while a frame of the shop is drawn with the Remaster's art. */
+    int lom_remaster_shop_hd(void);
+
+    /**
+     * @brief Draw the Remaster's shop frame over one of FIELD's menu frames
+     *        (lom_draw_field_menu_frame), while the shop is drawn with its art.
+     * @param code The frame's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites the frame's border is.
+     * @param x The window's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @return Nonzero when it's drawn, and the PS1's fill isn't wanted.
+     */
+    int lom_remaster_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw the Remaster's shop scroll arrow over one of FIELD's menu
+     *        scroll arrows (lom_draw_field_menu_arrow), while the shop is drawn
+     *        with its art.
+     * @param code The arrow's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites.
+     * @param x The arrow's middle.
+     * @param y The same, down.
+     * @param up Nonzero for the arrow up.
+     */
+    void lom_remaster_field_menu_arrow(void* code, int stride, int count, int x, int y, int up);
 
     /**
      * @brief How far one of the letters in one of FIELD's text windows moves

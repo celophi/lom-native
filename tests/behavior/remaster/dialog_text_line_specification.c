@@ -48,7 +48,8 @@ static SPRT s_sprites[LINE_SPRITES];
 
 /**
  * @brief Put in a fake of each provider a text window's lettering uses, with the happy path's defaults: the Remaster in
- *        Steam's library with its dialog boxes and its font, and a renderer that can draw them.
+ *        Steam's library with its dialog boxes, its Latin font with a few letters and its Japanese one with only ○ and
+ *        ”, and a renderer that can draw them.
  */
 static void setup(void)
 {
@@ -70,6 +71,8 @@ static void when_a_text_window_draws_a_line(void)
     remaster_files_provider_fake_add(&s_files_fake, DATA "message_window.psb.m", art, size);
     unsigned char* font = remaster_psb_font_file("Y\0O\0U\0", 45, &size);
     remaster_files_provider_fake_add(&s_files_fake, DATA "system/font/font_us.psb.m", font, size);
+    unsigned char* symbols = remaster_psb_font_file("\xE2\x97\x8B\0\xE2\x80\x9D\0", 52, &size);
+    remaster_files_provider_fake_add(&s_files_fake, DATA "system/font/font_jp.psb.m", symbols, size);
     setenv(LOM_ENV_REMASTER_ROOT, REMASTER_FOLDER, 1);
     setenv(LOM_ENV_REMASTER_UI, "1", 1);
     lom_native_remaster_initialize();
@@ -137,6 +140,32 @@ SPECIFICATION(draws_every_length_at_the_same_size, "Dialog text line should draw
 
     CHECK(s_renderer_fake.quad_count == 1);
     CHECK((s_renderer_fake.quads[0].uv[2] - s_renderer_fake.quads[0].uv[0]) * 2 == (s_renderer_fake.quads[0].xy[2] - s_renderer_fake.quads[0].xy[0]) * 9);
+}
+
+/**
+ * @brief Given the PS1 font's circle button mark typed after a letter, which the Remaster's Latin font hasn't got; when
+ *        the line is drawn; then it's written, the mark from the Remaster's Japanese font, which has it.
+ */
+SPECIFICATION(writes_a_symbol_from_the_japanese_font, "Dialog text line should write the PS1's button marks from the Remaster's Japanese font")
+{
+    s_typed = "Y\xE0";
+
+    when_a_text_window_draws_a_line();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+}
+
+/**
+ * @brief Given '"' typed after a letter, which the PS1 font draws as a closing quote; when the line is drawn; then it's
+ *        written as the Remaster's closing quote.
+ */
+SPECIFICATION(writes_the_closing_quote_curly, "Dialog text line should write the PS1's '\"' as a curly closing quote")
+{
+    s_typed = "Y\"";
+
+    when_a_text_window_draws_a_line();
+
+    CHECK(s_renderer_fake.quad_count == 1);
 }
 
 /**

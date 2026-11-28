@@ -318,24 +318,32 @@ extern "C"
      */
     int lom_remaster_hero_select_shift(int entry, int slide, int margin);
 
+    typedef struct
+    {
+        const char* file;
+        const char* label;
+        int area[4];
+        int corner;
+        int hd_corner;
+    } LomRemasterBox;
+
     /**
-     * @brief One row of the Remaster's dialog box cut to cover a window's frame
-     *        (remaster_screens.c): its corners at 4.5 times, its edges and
+     * @brief One row of one of the Remaster's boxes cut to cover a frame
+     *        (remaster_screens.c): its corners at their size, its edges and
      *        middle stretched between them, the corners smaller when the frame
      *        is too small for them.
+     * @param box The box: its file and label, the part of its picture it is,
+     *        and its corners' size on the PS1's screen and in its own pixels.
      * @param x The frame's left.
      * @param y Its top.
      * @param w Its width.
      * @param h Its height.
-     * @param label Which of the Remaster's boxes.
-     * @param hd_w The box's width, in its own pixels.
-     * @param hd_h Its height.
      * @param row 0 for the top, 1 the middle, 2 the bottom.
      * @param parts Set to the row's parts, left to right: the box's file and
      *        label, the part of it and the four points it covers.
      * @return How many parts, 0 when the row has no height.
      */
-    int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, int hd_w, int hd_h, int row, LomRemasterPart parts[3]);
+    int lom_remaster_box_slices(const LomRemasterBox* box, int x, int y, int w, int h, int row, LomRemasterPart parts[3]);
 
     /**
      * @brief Nonzero when FIELD's text windows are drawn as the Remaster's
@@ -346,8 +354,8 @@ extern "C"
 
     /**
      * @brief How far a letter moves the next along in one of the Remaster's
-     *        fonts, or in its own Latin one when that font hasn't got it
-     *        (remaster_ui.c).
+     *        fonts, or in its own Latin one, or its Japanese one, when that
+     *        font hasn't got it, as a line of it is written (remaster_ui.c).
      * @param file The font's file.
      * @param c The letter, a Unicode code point.
      * @return Its width, in the fonts' pixels, or 0 when neither has it.

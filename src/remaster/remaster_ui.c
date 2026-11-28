@@ -32,6 +32,7 @@
 #define FONTS_OPEN 4
 #define WIDTHS_KEPT 0x250
 #define TEXT_FONT_LATIN "system/font/font_us.psb.m"
+#define TEXT_FONT_SYMBOLS "system/font/font_jp.psb.m"
 #define FADE_LABEL "@fade"
 #define FADE_STEPS 32
 #define FADE_SIZE 4
@@ -448,6 +449,28 @@ static int find_glyph(const LomPsb* const fonts[], int count, const char* key, F
 }
 
 /**
+ * @brief Find a letter for a line: in its language's font, then the Remaster's own Latin one, then, for the symbols
+ *        some fonts haven't got (the PS1's button marks, its quotes), its Japanese one, which has them all and is only
+ *        opened when a line needs it.
+ * @param file The language's font.
+ * @param key The letter, in UTF-8.
+ * @param glyph Set to where it is.
+ * @return 0, or -1 when none has it.
+ */
+static int line_glyph(const char* file, const char* key, FontGlyph* glyph)
+{
+    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
+
+    if (find_glyph(fonts, 2, key, glyph) == 0)
+    {
+        return 0;
+    }
+
+    const LomPsb* const symbols[1] = {strcmp(file, TEXT_FONT_SYMBOLS) != 0 ? open_font(TEXT_FONT_SYMBOLS) : NULL};
+    return find_glyph(symbols, 1, key, glyph);
+}
+
+/**
  * @brief Read a move along a line's label: LINE_MOVE, a number and ";".
  * @param q The LINE_MOVE, moved past the move.
  * @return How far from the line's start the next letter goes.
@@ -466,7 +489,7 @@ static int line_move(const char** q)
  *        its width along, on the baseline, with a drop shadow, in colours that
  *        can change along the line.
  * @param file The language's font; letters it doesn't have come from the
- *        Remaster's own (TEXT_FONT_LATIN).
+ *        Remaster's own (TEXT_FONT_LATIN), or its Japanese one (line_glyph).
  * @param label "%" then the colours, each fill and shadow as RRGGBBRRGGBB,
  *        then "|" and the text in UTF-8, in which LINE_COLOUR and a digit
  *        switches to that colour, and LINE_MOVE, a number and ";" moves the
@@ -495,7 +518,6 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
     }
 
     const char* text = p + 1;
-    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
     int width = 0, pen = 0;
 
     for (const char* q = text; *q;)
@@ -525,7 +547,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
         memcpy(key, q, (size_t)bytes);
         key[bytes] = 0;
 
-        if (find_glyph(fonts, 2, key, &glyph) != 0)
+        if (line_glyph(file, key, &glyph) != 0)
         {
             return NULL;
         }
@@ -577,7 +599,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
 
             memcpy(key, q, (size_t)bytes);
             key[bytes] = 0;
-            find_glyph(fonts, 2, key, &glyph);
+            line_glyph(file, key, &glyph);
             const int top = LINE_BASELINE - member_int(glyph.psb, glyph.letter, "b") + shift;
             const unsigned rgb = colours[colour][pass == 0 ? 1 : 0];
 
@@ -1254,8 +1276,7 @@ int lom_remaster_font_width(const char* file, uint32_t c)
     }
 
     key[at] = 0;
-    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
-    const int width = find_glyph(fonts, 2, key, &glyph) == 0 ? member_int(glyph.psb, glyph.letter, "width") : 0;
+    const int width = line_glyph(file, key, &glyph) == 0 ? member_int(glyph.psb, glyph.letter, "width") : 0;
 
     if (c < WIDTHS_KEPT)
     {

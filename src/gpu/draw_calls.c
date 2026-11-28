@@ -84,6 +84,26 @@ void lom_draw_text_window_prompt(void* code, int frame)
     lom_remaster_text_window_prompt(code, frame);
 }
 
+void lom_draw_shop_begin(void)
+{
+    lom_remaster_shop_begin();
+}
+
+void lom_draw_shop_end(void)
+{
+    lom_remaster_shop_end();
+}
+
+int lom_draw_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h)
+{
+    return lom_remaster_field_menu_frame(code, stride, count, x, y, w, h);
+}
+
+void lom_draw_field_menu_arrow(void* code, int stride, int count, int x, int y, int up)
+{
+    lom_remaster_field_menu_arrow(code, stride, count, x, y, up);
+}
+
 int lom_draw_text_window_advance(int window, int line, int x, int code, int width)
 {
     return lom_remaster_text_window_advance(window, line, x, code, width);

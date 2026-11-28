@@ -247,6 +247,40 @@ extern "C"
      */
     void lom_draw_text_window_prompt(void* code, int frame);
 
+    /** @brief Note the shop is starting to draw a frame, so a renderer can draw it from other art. */
+    void lom_draw_shop_begin(void);
+
+    /** @brief Note the shop has finished drawing a frame. */
+    void lom_draw_shop_end(void);
+
+    /**
+     * @brief Draw the border of one of FIELD's menu frames, sprites the game has
+     *        built from tiles of its frame texture, so a renderer can draw it
+     *        from other art.
+     * @param code The border's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites the border is.
+     * @param x The window's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @return Nonzero when it's drawn from other art, whose own middle darkens the window, so the game leaves its fill
+     *         out.
+     */
+    int lom_draw_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw one of FIELD's menu scroll arrows, sprites the game has built,
+     *        so a renderer can draw it from other art.
+     * @param code The arrow's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites.
+     * @param x The arrow's middle.
+     * @param y The same, down.
+     * @param up Nonzero for the arrow up.
+     */
+    void lom_draw_field_menu_arrow(void* code, int stride, int count, int x, int y, int up);
+
     /**
      * @brief How far one of the letters in one of FIELD's text windows moves
      *        the next along, so a renderer writing them in another font can

@@ -86,6 +86,7 @@ bool GameBackend::remaster_switch_available(int which) const
     case LOM_REMASTER_SWITCH_TITLE:
     case LOM_REMASTER_SWITCH_HERO_SELECT:
     case LOM_REMASTER_SWITCH_DIALOG:
+    case LOM_REMASTER_SWITCH_SHOP:
     case LOM_REMASTER_SWITCH_NAME_ENTRY:
     case LOM_REMASTER_SWITCH_WORLD_SELECT:
     case LOM_REMASTER_SWITCH_WORLD_MAP:

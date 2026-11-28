@@ -1756,14 +1756,15 @@ static int window_panel(int w, int h, char* label, int* hd_w, int* hd_h)
     return lom_remaster_picture_ready(WINDOW_FILE, label, hd_w, hd_h);
 }
 
-int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, int hd_w, int hd_h, int row, LomRemasterPart parts[3])
+int lom_remaster_box_slices(const LomRemasterBox* box, int x, int y, int w, int h, int row, LomRemasterPart parts[3])
 {
-    const int corner = WINDOW_SLICE < w / 2 ? (WINDOW_SLICE < h / 2 ? WINDOW_SLICE : h / 2) : (w / 2 < h / 2 ? w / 2 : h / 2);
-    const int hd_corner = corner * WINDOW_SLICE_HD / WINDOW_SLICE;
+    const int fit = w / 2 < h / 2 ? w / 2 : h / 2;
+    const int corner = box->corner < fit ? box->corner : fit;
+    const int hd_corner = corner * box->hd_corner / box->corner;
     const int ys[4] = {y, y + corner, y + h - corner, y + h};
-    const int vs[4] = {0, hd_corner, hd_h - hd_corner, hd_h};
+    const int vs[4] = {box->area[1], box->area[1] + hd_corner, box->area[1] + box->area[3] - hd_corner, box->area[1] + box->area[3]};
     const int xs[4] = {x, x + corner, x + w - corner, x + w};
-    const int us[4] = {0, hd_corner, hd_w - hd_corner, hd_w};
+    const int us[4] = {box->area[0], box->area[0] + hd_corner, box->area[0] + box->area[2] - hd_corner, box->area[0] + box->area[2]};
     int count = 0;
 
     if (row < 0 || row >= WINDOW_ROWS || ys[row] >= ys[row + 1])
@@ -1780,8 +1781,8 @@ int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, in
 
         LomRemasterPart* part = &parts[count++];
         memset(part, 0, sizeof(*part));
-        snprintf(part->file, sizeof(part->file), "%s", WINDOW_FILE);
-        snprintf(part->label, sizeof(part->label), "%s", label);
+        snprintf(part->file, sizeof(part->file), "%s", box->file);
+        snprintf(part->label, sizeof(part->label), "%s", box->label);
         part->area[0] = us[column];
         part->area[1] = vs[row];
         part->area[2] = us[column + 1] - us[column];
@@ -1790,6 +1791,43 @@ int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, in
     }
 
     return count;
+}
+
+/**
+ * @brief Draw one of the Remaster's boxes over a frame the game built, a row of it over each of its first three
+ *        primitives, which a frame always has; the rest draw nothing. It's drawn as it is, over what's there.
+ * @param box The box.
+ * @param code The frame's first primitive's code word.
+ * @param words How many words each primitive has from its code word on.
+ * @param stride How far each next primitive's code word is, in bytes.
+ * @param count How many primitives.
+ * @param x Where the box goes: its left.
+ * @param y Its top.
+ * @param w Its width.
+ * @param h Its height.
+ */
+static void draw_box(const LomRemasterBox* box, void* code, int words, int stride, int count, int x, int y, int w, int h)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        LomRemasterPart parts[3];
+        const int placed = i < WINDOW_ROWS ? lom_remaster_box_slices(box, x, y, w, h, i, parts) : 0;
+        int first = -1, last = -1;
+
+        for (int part = 0; part < placed; ++part)
+        {
+            const int placement = lom_remaster_picture_place(parts[part].file, parts[part].label, parts[part].area, parts[part].xy, -1, last);
+
+            if (placement >= 0)
+            {
+                lom_remaster_picture_style(placement, 0x808080, 0);
+                last = placement;
+                first = first < 0 ? placement : first;
+            }
+        }
+
+        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, words, first);
+    }
 }
 
 /**
@@ -1812,26 +1850,8 @@ void lom_remaster_text_window_frame(void* code, int words, int stride, int count
         return;
     }
 
-    for (int i = 0; i < count; ++i)
-    {
-        LomRemasterPart parts[3];
-        const int placed = i < WINDOW_ROWS ? lom_remaster_window_slices(x, y, w, h, label, hd_w, hd_h, i, parts) : 0;
-        int first = -1, last = -1;
-
-        for (int part = 0; part < placed; ++part)
-        {
-            const int placement = lom_remaster_picture_place(parts[part].file, parts[part].label, parts[part].area, parts[part].xy, -1, last);
-
-            if (placement >= 0)
-            {
-                lom_remaster_picture_style(placement, 0x808080, 0);
-                last = placement;
-                first = first < 0 ? placement : first;
-            }
-        }
-
-        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, words, first);
-    }
+    const LomRemasterBox box = {WINDOW_FILE, label, {0, 0, hd_w, hd_h}, WINDOW_SLICE, WINDOW_SLICE_HD};
+    draw_box(&box, code, words, stride, count, x, y, w, h);
 }
 
 /**
@@ -1874,4 +1894,78 @@ void lom_remaster_text_window_prompt(void* code, int frame)
     }
 
     lom_remaster_picture_command(words, SPRITE_WORDS, placement);
+}
+
+#define SHOP_FILE "system/image/shop_win.psb.m"
+#define SHOP_FRAME "shop_win"
+#define SHOP_ARROW_UP_FILE "system/image/shop_arrow_up.psb.m"
+#define SHOP_ARROW_UP "shop_arrow_up"
+#define SHOP_ARROW_DOWN_FILE "system/image/shop_arrow_down.psb.m"
+#define SHOP_ARROW_DOWN "shop_arrow_down"
+#define SHOP_FRAME_OUT 3
+
+static const LomRemasterBox s_shop_box = {SHOP_FILE, SHOP_FRAME, {13, 17, 129, 181}, 6, 27};
+static int s_shop;
+
+int lom_remaster_shop_begin(void)
+{
+    s_shop = enabled(LOM_REMASTER_SWITCH_SHOP) && lom_remaster_picture_ready(SHOP_FILE, SHOP_FRAME, NULL, NULL);
+    return s_shop;
+}
+
+void lom_remaster_shop_end(void)
+{
+    s_shop = 0;
+}
+
+int lom_remaster_shop_hd(void)
+{
+    return s_shop;
+}
+
+/**
+ * @note The Remaster's shop frame is the PS1's at 4.5 times, brass with bone corners round a darkened middle, so it
+ *       goes where the PS1's does, its bar on the window's edge, cut into corners, edges and middle and stretched to
+ *       the window, the corners smaller as a window opens. Its middle darkens the window as the Remaster's does, so
+ *       the PS1's fill isn't drawn.
+ */
+int lom_remaster_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h)
+{
+    if (!s_shop || !code || count <= 0 || w < 0 || h < 0)
+    {
+        return 0;
+    }
+
+    draw_box(&s_shop_box, code, SPRITE_WORDS, stride, count, x - SHOP_FRAME_OUT, y - SHOP_FRAME_OUT, w + 2 * SHOP_FRAME_OUT, h + 2 * SHOP_FRAME_OUT);
+    return 1;
+}
+
+/**
+ * @note The Remaster's scroll arrows are the PS1's at 4.5 times, so each goes on the middle of where the PS1's is.
+ */
+void lom_remaster_field_menu_arrow(void* code, int stride, int count, int x, int y, int up)
+{
+    const char* file = up ? SHOP_ARROW_UP_FILE : SHOP_ARROW_DOWN_FILE;
+    const char* label = up ? SHOP_ARROW_UP : SHOP_ARROW_DOWN;
+    int aw = 0, ah = 0;
+
+    if (!s_shop || !code || count <= 0 || !lom_remaster_picture_ready(file, label, &aw, &ah))
+    {
+        return;
+    }
+
+    const int w = (aw * 2 + 4) / 9, h = (ah * 2 + 4) / 9;
+    const int x0 = x - w / 2, y0 = y - h / 2;
+    const int xy[8] = {x0, y0, x0 + w, y0, x0, y0 + h, x0 + w, y0 + h};
+    const int placement = lom_remaster_picture_place(file, label, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, 0x808080, 0);
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, SPRITE_WORDS, i == 0 ? placement : -1);
+    }
 }

@@ -6,6 +6,7 @@
 #include "overlays/field/field_text.h"
 #include "overlays/shop/shop.h"
 #include "lom_native_overlay_entry.h"
+#include "lom_native_draw.h"
 
 #define SHOP_MONEY_WINDOW_X 160
 #define SHOP_MONEY_WINDOW_Y 32
@@ -76,7 +77,9 @@ s32 shop_update_unchecked(FieldRenderHalf* render)
     buffer = &g_shop_work_buffer[g_shop_frame_index];
     buffer->prim_cursor = buffer->packets;
     field_text_reset_scratch();
+    lom_draw_shop_begin();
     shop_run_frame(render, buffer);
+    lom_draw_shop_end();
     field_text_upload_immediate_cache();
     g_shop_frame_index ^= 1;
 
