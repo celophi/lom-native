@@ -23,6 +23,7 @@
 #define ENGLISH_BACKGROUND 0x806040FFu
 #define GERMAN_BACKGROUND 0x408060FFu
 #define TYPEWRITER 0x303030FFu
+#define HAND 0xF0D040FFu
 #define PAPER 0xF0F0E0FFu
 
 static RemasterFilesProviderFake s_files_fake;
@@ -39,6 +40,7 @@ static RemasterPicture s_naming_pictures[] = {
     {"typewriter_anim_paper4", 20, 34, 0x404040FFu, 0, NULL, 0, NULL},
     {"typewriter_anim_hand1", 20, 23, 0x505050FFu, 0, NULL, 0, NULL},
     {"typewriter_anim_hand2", 20, 23, 0x606060FFu, 0, NULL, 0, NULL},
+    {"downwardhand", 72, 72, HAND, 0, NULL, 0, NULL},
 };
 static int s_hd_screens = 1;
 static int s_widescreen = 1;
@@ -63,7 +65,7 @@ static void open_the_naming_screen(void)
 {
     size_t size = 0;
     char hd_screens[8], text[8];
-    unsigned char* art = remaster_psb_picture_file(s_naming_pictures, 10, &size);
+    unsigned char* art = remaster_psb_picture_file(s_naming_pictures, 11, &size);
     remaster_files_provider_fake_add(&s_files_fake, NAMING_FILE, art, size);
     snprintf(hd_screens, sizeof(hd_screens), "%d", s_hd_screens);
     snprintf(text, sizeof(text), "%d", s_text);
@@ -74,11 +76,14 @@ static void open_the_naming_screen(void)
     lom_native_widescreen_set_enabled(s_widescreen);
     lom_remaster_gname_begin();
 }
+
 #define GLYPH_PAPER 2
 #define GLYPH_TYPEWRITER 3
 #define GLYPH_FIRST_TAB 26
 #define GLYPH_OK 30
 #define GLYPH_DELETE 31
+#define GLYPH_SCROLL_UP 34
+#define GLYPH_SCROLL_DOWN 35
 
 static int s_glyph = GLYPH_TYPEWRITER;
 static int s_glyph_rect[4] = {120, 150, 64, 56};
@@ -176,6 +181,38 @@ SPECIFICATION(moves_the_tabs_left, "Naming screen glyph should move the PS1's ta
 
     CHECK(s_renderer_fake.quad_count == 0);
     CHECK(s_sprites[0].x0 == 60 && s_sprites[1].x0 == 68);
+}
+
+/**
+ * @brief Given the grid's marker that more letters are below; when the naming screen draws it; then the Remaster's
+ *        downward hand is drawn over it.
+ */
+SPECIFICATION(draws_the_hand_for_more_below, "Naming screen glyph should draw the Remaster's downward hand for more letters below")
+{
+    s_glyph = GLYPH_SCROLL_DOWN;
+    memcpy(s_glyph_rect, (int[4]){267, 173, 16, 16}, sizeof(s_glyph_rect));
+
+    when_the_naming_screen_draws_a_glyph();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+    CHECK(s_renderer_fake.quads[0].colour == HAND);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){267, 173, 283, 173, 267, 189, 283, 189}, sizeof(int[8])) == 0);
+}
+
+/**
+ * @brief Given the grid's marker that more letters are above; when the naming screen draws it; then the Remaster's
+ *        downward hand is drawn turned over, pointing up, since it has no hand of its own for that.
+ */
+SPECIFICATION(turns_the_hand_over_for_more_above, "Naming screen glyph should draw the Remaster's hand turned over for more letters above")
+{
+    s_glyph = GLYPH_SCROLL_UP;
+    memcpy(s_glyph_rect, (int[4]){267, 88, 16, 16}, sizeof(s_glyph_rect));
+
+    when_the_naming_screen_draws_a_glyph();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+    CHECK(s_renderer_fake.quads[0].colour == HAND);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){267, 104, 283, 104, 267, 88, 283, 88}, sizeof(int[8])) == 0);
 }
 
 /**

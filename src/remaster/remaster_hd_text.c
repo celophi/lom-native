@@ -348,16 +348,44 @@ int lom_remaster_text_place(void* code, const unsigned char* text, unsigned fill
 #endif
 }
 
-int lom_remaster_menu_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)
+/**
+ * @brief Write a line of the game's text in the Remaster's fonts in one of the PS1's text styles, its colours from the
+ *        PS1's text palette.
+ * @param code The sprite's code word, or NULL only to measure it.
+ * @param text The game's text.
+ * @param colour The PS1's text style, as field_draw_text takes it.
+ * @param x Its left, right or middle (@p align).
+ * @param baseline Its baseline.
+ * @param align LOM_CARDS_ALIGN_*.
+ * @param left Set to its left, or NULL.
+ * @param width Set to its width, or NULL.
+ * @return Nonzero when it's written.
+ */
+static int styled_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)
 {
     const int palette_y = colour >= PS1_COLOURS ? PALETTE_TEXT_Y : PALETTE_Y;
     const int entry = palette_fill(colour & (PS1_COLOURS - 1));
 
-    if (!lom_remaster_menu_hd() || colour < 0 || colour >= PS1_COLOURS * 2)
+    if (colour < 0 || colour >= PS1_COLOURS * 2)
     {
         return 0;
     }
 
     return lom_remaster_text_place(code, text, lom_remaster_vram_colour(PALETTE_X + entry, palette_y),
                                    lom_remaster_vram_colour(PALETTE_X + entry + 1, palette_y), palette_y, x, baseline, align, left, width);
+}
+
+int lom_remaster_menu_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)
+{
+    return lom_remaster_menu_hd() && styled_text(code, text, colour, x, baseline, align, left, width);
+}
+
+int lom_remaster_screen_text_hd(void)
+{
+    return lom_remaster_menu_hd() || lom_remaster_gname_layout();
+}
+
+int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)
+{
+    return lom_remaster_screen_text_hd() && styled_text(code, text, colour, x, baseline, align, left, width);
 }

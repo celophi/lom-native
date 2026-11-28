@@ -409,6 +409,28 @@ extern "C"
     int lom_remaster_menu_hd(void);
 
     /**
+     * @brief Nonzero while the screen on show writes the game's text in the
+     *        Remaster's fonts: the game's menu or a name entry laid out as the
+     *        Remaster's (lom_draw_text_hd).
+     */
+    int lom_remaster_screen_text_hd(void);
+
+    /**
+     * @brief Write a line of the game's text in the Remaster's fonts while the
+     *        screen on show does (lom_draw_text), as lom_remaster_menu_text.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param text The game's text.
+     * @param colour The PS1's text style, as field_draw_text takes it.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param left Set to its left, or NULL.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written; 0 to draw it in the PS1's font.
+     */
+    int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width);
+
+    /**
      * @brief Write a line of the menu's text in the Remaster's fonts
      *        (lom_draw_menu_text), in one of the PS1's text colours.
      * @param code The sprite's code word, or NULL only to measure it.
@@ -569,7 +591,9 @@ extern "C"
      * @brief Lay out one of name entry's glyphs as the Remaster does
      *        (lom_draw_gname_glyph): drop a button the background has painted
      *        in, or move the delete button's arrow onto its painted button,
-     *        move a tab onto the wood, or draw the Remaster's picture of it.
+     *        move a tab onto the wood, or draw the Remaster's picture of it:
+     *        the grid's scroll markers are its downward hand, turned over for
+     *        up.
      * @param code The glyph's sprite's code word.
      * @param sprites How many sprites it is: 2 with its shadow, else 1.
      * @param stride How far the shadow's code word is, in bytes.

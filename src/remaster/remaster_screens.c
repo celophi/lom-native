@@ -957,6 +957,9 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
 #define GNAME_GLYPH_FIRST_TAB 26
 #define GNAME_GLYPH_LAST_TAB 29
 #define GNAME_GLYPH_FIRST_ORNAMENT 36
+#define GNAME_GLYPH_SCROLL_UP 34
+#define GNAME_GLYPH_SCROLL_DOWN 35
+#define GNAME_SCROLL_HAND "downwardhand"
 #define GNAME_GLYPH_LAST_ORNAMENT 38
 #define GNAME_ARROW_U 9
 #define GNAME_ARROW_V 4
@@ -1164,6 +1167,16 @@ void lom_remaster_gname_glyph(void* code, int sprites, int stride, int glyph)
 
     const int rect[4] = {(int16_t)(words[1] & 0xFFFF), (int16_t)(words[1] >> 16), (int)(words[3] & 0xFFFF), (int)(words[3] >> 16)};
     LomRemasterPart part;
+
+    if ((glyph == GNAME_GLYPH_SCROLL_UP || glyph == GNAME_GLYPH_SCROLL_DOWN) && lom_remaster_picture_ready(GNAME_FILE, GNAME_SCROLL_HAND, NULL, NULL))
+    {
+        const int x0 = rect[0], y0 = rect[1], x1 = rect[0] + rect[2], y1 = rect[1] + rect[3];
+        const int down[8] = {x0, y0, x1, y0, x0, y1, x1, y1};
+        const int up[8] = {x0, y1, x1, y1, x0, y0, x1, y0};
+        lom_remaster_picture_command(words, SPRITE_WORDS,
+                                     lom_remaster_picture_place(GNAME_FILE, GNAME_SCROLL_HAND, NULL, glyph == GNAME_GLYPH_SCROLL_DOWN ? down : up, -1, -1));
+        return;
+    }
 
     if (lom_remaster_gname_part(glyph, rect, &part))
     {

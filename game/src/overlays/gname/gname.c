@@ -1,5 +1,6 @@
 #include "common/screen_fade_remaster.h"
 #include "overlays/field/field_text.h"
+#include "common/hd_text.h"
 #include "overlays/gname/gname.h"
 #include "common/encoded_text.h"
 #include "overlays/field/field_input.h"

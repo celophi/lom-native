@@ -306,6 +306,29 @@ extern "C"
     int lom_draw_menu_hd(void);
 
     /**
+     * @brief Nonzero while the screen on show writes the game's text in the
+     *        Remaster's fonts: the game's menu with the Remaster's art, or a
+     *        name entry laid out as the Remaster's.
+     */
+    int lom_draw_text_hd(void);
+
+    /**
+     * @brief Write a line of the game's text in the Remaster's fonts while the
+     *        screen on show does, over a sprite the game has built but not
+     *        linked, as lom_draw_menu_text.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param text The game's text.
+     * @param colour The PS1's text style, as field_draw_text takes it.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*, which match FIELD_TEXT_ALIGN_*.
+     * @param left Set to its left, or NULL.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written; 0 to draw it in the PS1's font.
+     */
+    int lom_draw_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width);
+
+    /**
      * @brief Write a line of the menu's text in the Remaster's fonts, over a
      *        sprite the game has built but not linked.
      * @param code The sprite's code word, or NULL only to measure it.

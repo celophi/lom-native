@@ -155,7 +155,7 @@ lom_add_test(NAME disc-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND
 lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-mod-files-provider-contract)
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
 foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
-        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open
+        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_wall character_select_picture character_select_words
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
@@ -232,12 +232,13 @@ lom_add_test(NAME cd TIER 0 COMMAND lom-cd-resource-integration @DISC@)
 foreach(target IN ITEMS lom-cd-stream-integration lom-overlay-integration lom-wmap-callback-tables-integration
         lom-akao-noise-opcodes-component lom-akao-stream-component lom-field-cd-wait-component
         lom-field-music-stream-component lom-field-lands-component lom-unit-decode-integration
-        lom-field-map-decode-integration lom-gte-tables-integration lom-japanese-balance-component)
+        lom-field-map-decode-integration lom-gte-tables-integration lom-gname-panels-integration lom-japanese-balance-component)
     string(REGEX REPLACE "^lom-(.*)-[a-z]+$" "\\1" name "${target}")
     lom_add_test(NAME ${name} TIER 0 COMMAND ${target} @DISC@)
 endforeach()
 if(LOM_DISC_ROOT_JP)
     lom_add_test(NAME gte-tables-jp TIER 0 DISC "${LOM_DISC_ROOT_JP}" COMMAND lom-gte-tables-jp-integration @DISC@)
+    lom_add_test(NAME gname-panels-jp TIER 0 DISC "${LOM_DISC_ROOT_JP}" COMMAND lom-gname-panels-jp-integration @DISC@)
     lom_add_test(NAME japanese-balance-data TIER 0 KIND static NO_HEADLESS LABELS mods
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/build/make_japanese_balance.py" @DISC@ "${LOM_DISC_ROOT_JP}" --check)
 endif()

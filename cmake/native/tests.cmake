@@ -35,7 +35,7 @@ lom_native_runtime_test(lom-hd-renderer-provider-contract tests/providers/hd_ren
 lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_files_provider_contract.c)
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
 foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
-        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open
+        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_wall character_select_picture character_select_words
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
@@ -159,6 +159,7 @@ add_dependencies(lom-controller-callback-component lom-controller-callback-fixtu
 lom_native_runtime_test(lom-field-services-component tests/component/field_services_component.c WRAP akao_upload_bank)
 
 lom_native_runtime_test(lom-gte-tables-integration tests/integration/gte_tables_integration.c)
+lom_native_runtime_test(lom-gname-panels-integration tests/integration/gname_panels_integration.c)
 add_executable(lom-japanese-balance-component tests/component/japanese_balance_component.c)
 target_compile_definitions(lom-japanese-balance-component PRIVATE VERSION_US)
 target_link_libraries(lom-japanese-balance-component PRIVATE lom_switches)
@@ -166,6 +167,9 @@ if(LOM_DISC_ROOT_JP)
     add_executable(lom-gte-tables-jp-integration tests/integration/gte_tables_integration.c)
     target_compile_definitions(lom-gte-tables-jp-integration PRIVATE __psyz VERSION_JP LOM_NATIVE=1)
     target_link_libraries(lom-gte-tables-jp-integration PRIVATE lom_native_runtime_jp lom_native_port_jp)
+    add_executable(lom-gname-panels-jp-integration tests/integration/gname_panels_integration.c)
+    target_compile_definitions(lom-gname-panels-jp-integration PRIVATE __psyz VERSION_JP LOM_NATIVE=1)
+    target_link_libraries(lom-gname-panels-jp-integration PRIVATE lom_native_runtime_jp lom_native_port_jp)
 endif()
 
 lom_native_runtime_test(lom-field-lands-component tests/component/field_lands_component.c FIELD)
