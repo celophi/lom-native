@@ -88,6 +88,88 @@ static int scale(int value, int from, int to)
     return (value * to + from / 2) / from;
 }
 
+#define WORD_BYTES 128
+
+typedef struct
+{
+    int count;
+    void (*key)(int which, char* key, size_t room);
+    char (*texts)[WORD_BYTES];
+    int language;
+} RemasterWords;
+
+/**
+ * @brief Read a screen's words from one of the Remaster's text files, where its graphic_str table keeps the words its
+ *        screens draw.
+ * @param psb The file.
+ * @param words The screen's words, set to what the file has for each key.
+ */
+static void read_words(const LomPsb* psb, RemasterWords* words)
+{
+    size_t group;
+    memset(words->texts, 0, sizeof(words->texts[0]) * (size_t)words->count);
+
+    if (lom_psb_member(psb, psb->root, "graphic_str", &group) != 0)
+    {
+        return;
+    }
+
+    for (int i = 0; i < words->count; ++i)
+    {
+        char key[64];
+        size_t value;
+        const char* text;
+
+        words->key(i, key, sizeof(key));
+
+        if (lom_psb_member(psb, group, key, &value) == 0 && (text = lom_psb_string(psb, value)) != NULL)
+        {
+            snprintf(words->texts[i], sizeof(words->texts[i]), "%s", text);
+        }
+    }
+}
+
+/**
+ * @brief One of a screen's words in the language of the Remaster's names (lom_remaster_names_language), from its text
+ *        file for it, read once per language: the one in use when the Remaster's text is, otherwise opened for them.
+ * @param words The screen's words.
+ * @param which Which.
+ * @return The words in UTF-8, or NULL when the Remaster hasn't them.
+ */
+static const char* remaster_word(RemasterWords* words, int which)
+{
+    const int language = lom_remaster_names_language();
+
+    if (language != words->language)
+    {
+        words->language = language;
+        memset(words->texts, 0, sizeof(words->texts[0]) * (size_t)words->count);
+
+        if (remaster_text_active() && remaster_text_language == language)
+        {
+            read_words(&remaster_text_psb, words);
+        }
+        else if (language > LOM_REMASTER_TEXT_PS1 && language < REMASTER_TEXT_LANGUAGES)
+        {
+            char path[PATH_SIZE];
+            size_t size = 0;
+            LomPsb psb;
+            snprintf(path, sizeof(path), "%s/text/%s.psb.m", lom_native_remaster_root(), remaster_text_languages[language]);
+            unsigned char* data = lom_remaster_load(path, &size);
+
+            if (data && lom_psb_open(&psb, data, size) == 0)
+            {
+                read_words(&psb, words);
+                lom_psb_close(&psb);
+            }
+
+            free(data);
+        }
+    }
+
+    return which >= 0 && which < words->count && words->texts[which][0] ? words->texts[which] : NULL;
+}
+
 /**
  * @brief Make a part that covers a rectangle on the screen.
  * @param part The part, whose xy is set.
@@ -1221,7 +1303,6 @@ void lom_remaster_gname_cursor(int position, int* x, int* y)
 #define HERO_UP_H 10
 #define HERO_DOWN_W 9
 #define HERO_DOWN_H 8
-#define HERO_TEXT_BYTES 128
 
 enum
 {
@@ -1241,8 +1322,7 @@ static const char* const s_hero_pictures[] = {
     "bg@0,0,1440,1080", "bg@1440,0,1440,1080", "light_man@0,0,2880,1080/2", "light_woman@0,0,2880,1080/2", HERO_WINDOW, HERO_BANNER,
     HERO_ARROW_UP,      HERO_ARROW_DOWN};
 
-static char s_hero_texts[HERO_TEXT_COUNT][HERO_TEXT_BYTES];
-static int s_hero_text_language = -1;
+static char s_hero_texts[HERO_TEXT_COUNT][WORD_BYTES];
 
 /**
  * @brief Load the Remaster's hero picker art.
@@ -1268,45 +1348,29 @@ static int hero_art_ready(void)
 }
 
 /**
- * @brief Read the hero picker's words from one of the Remaster's text files:
- *        its two captions, then the weapons' names.
- * @param psb The file.
+ * @brief The key of one of the hero picker's words in the Remaster's text files: its two captions, then the weapons'
+ *        names.
+ * @param which HERO_TEXT_*.
+ * @param key Where it goes.
+ * @param room Bytes at @p key.
  */
-static void read_hero_texts(const LomPsb* psb)
+static void hero_key(int which, char* key, size_t room)
 {
-    size_t group;
-    memset(s_hero_texts, 0, sizeof(s_hero_texts));
-
-    if (lom_psb_member(psb, psb->root, "graphic_str", &group) != 0)
+    if (which == HERO_TEXT_HEROES)
     {
-        return;
+        snprintf(key, room, "font00.png_NewGame_Character_Select");
     }
-
-    for (int i = 0; i < HERO_TEXT_COUNT; ++i)
+    else if (which == HERO_TEXT_WEAPONS)
     {
-        char key[64];
-        size_t value;
-        const char* text;
-
-        if (i == HERO_TEXT_HEROES)
-        {
-            snprintf(key, sizeof(key), "font00.png_NewGame_Character_Select");
-        }
-        else if (i == HERO_TEXT_WEAPONS)
-        {
-            snprintf(key, sizeof(key), "font00.png_NewGame_Equipment_Select");
-        }
-        else
-        {
-            snprintf(key, sizeof(key), "font00.png_NewGame_Weapon_Select_%03d", i - HERO_TEXT_FIRST_WEAPON + 1);
-        }
-
-        if (lom_psb_member(psb, group, key, &value) == 0 && (text = lom_psb_string(psb, value)) != NULL)
-        {
-            snprintf(s_hero_texts[i], sizeof(s_hero_texts[i]), "%s", text);
-        }
+        snprintf(key, room, "font00.png_NewGame_Equipment_Select");
+    }
+    else
+    {
+        snprintf(key, room, "font00.png_NewGame_Weapon_Select_%03d", which - HERO_TEXT_FIRST_WEAPON + 1);
     }
 }
+
+static RemasterWords s_hero_words = {HERO_TEXT_COUNT, hero_key, s_hero_texts, -1};
 
 /**
  * @brief One of the hero picker's words in the language of the Remaster's
@@ -1316,36 +1380,7 @@ static void read_hero_texts(const LomPsb* psb)
  */
 static const char* hero_text(int which)
 {
-    const int language = lom_remaster_names_language();
-
-    if (language != s_hero_text_language)
-    {
-        s_hero_text_language = language;
-        memset(s_hero_texts, 0, sizeof(s_hero_texts));
-
-        if (remaster_text_active() && remaster_text_language == language)
-        {
-            read_hero_texts(&remaster_text_psb);
-        }
-        else if (language > LOM_REMASTER_TEXT_PS1 && language < REMASTER_TEXT_LANGUAGES)
-        {
-            char path[PATH_SIZE];
-            size_t size = 0;
-            LomPsb psb;
-            snprintf(path, sizeof(path), "%s/text/%s.psb.m", lom_native_remaster_root(), remaster_text_languages[language]);
-            unsigned char* data = lom_remaster_load(path, &size);
-
-            if (data && lom_psb_open(&psb, data, size) == 0)
-            {
-                read_hero_texts(&psb);
-                lom_psb_close(&psb);
-            }
-
-            free(data);
-        }
-    }
-
-    return which >= 0 && which < HERO_TEXT_COUNT && s_hero_texts[which][0] ? s_hero_texts[which] : NULL;
+    return remaster_word(&s_hero_words, which);
 }
 
 /**
@@ -1968,4 +2003,162 @@ void lom_remaster_field_menu_arrow(void* code, int stride, int count, int x, int
     {
         lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, SPRITE_WORDS, i == 0 ? placement : -1);
     }
+}
+
+#define ZUKAN_DIRECTORY "system/image/zukan/"
+#define ZUKAN_WORD_FILL 0xF8F8F8
+#define ZUKAN_WORD_SHADOW 0x202020
+#if defined(VERSION_JP)
+#define ZUKAN_CANCEL_MARK "\xC3\x97"
+#else
+#define ZUKAN_CANCEL_MARK "\xE2\x97\x8B"
+#endif
+#define ZUKAN_CANCEL_TAG "<btn_cancel>"
+
+static const char* const s_zukan_pictures[LOM_ZUKAN_PICTURE_COUNT] = {"zukan_bg", "zukan_arr_l", "zukan_arr_r", "zukan_page_up_icon",
+                                                                      "zukan_page_down_icon", "zukan_bar"};
+static char s_zukan_texts[LOM_ZUKAN_WORD_COUNT][WORD_BYTES];
+static int s_zukan;
+
+/**
+ * @brief The key of one of the encyclopedia's words in the Remaster's text files: PREV., NEXT and BACK.
+ * @param which LOM_ZUKAN_WORD_*.
+ * @param key Where it goes.
+ * @param room Bytes at @p key.
+ */
+static void zukan_key(int which, char* key, size_t room)
+{
+    snprintf(key, room, "zukan_b.png_label_%03d", which + 1);
+}
+
+static RemasterWords s_zukan_words = {LOM_ZUKAN_WORD_COUNT, zukan_key, s_zukan_texts, -1};
+
+/**
+ * @brief The file one of the encyclopedia's pictures is in, each in its own.
+ * @param picture LOM_ZUKAN_*.
+ * @param file Where it goes.
+ * @param room Bytes at @p file.
+ */
+static void zukan_file(int picture, char* file, size_t room)
+{
+    snprintf(file, room, "%s%s.psb.m", ZUKAN_DIRECTORY, s_zukan_pictures[picture]);
+}
+
+int lom_remaster_zukan_begin(void)
+{
+    s_zukan = enabled(LOM_REMASTER_SWITCH_ENCYCLOPEDIA) && lom_native_widescreen_enabled();
+
+    for (int i = 0; s_zukan && i < LOM_ZUKAN_PICTURE_COUNT; ++i)
+    {
+        char file[64];
+        zukan_file(i, file, sizeof(file));
+        s_zukan = lom_remaster_picture_ready(file, s_zukan_pictures[i], NULL, NULL);
+    }
+
+    return s_zukan;
+}
+
+void lom_remaster_zukan_end(void)
+{
+    s_zukan = 0;
+}
+
+int lom_remaster_zukan_on(void)
+{
+    return s_zukan;
+}
+
+/**
+ * @note The book is painted for the whole of a wide screen, so it's drawn over all of it, the PS1's screen where the
+ *       title's art puts it; the rest go where they're asked, drawn as they are, or tinted as the PS1 tints its bar's
+ *       parts (dim, or lit as they're pressed).
+ */
+void lom_remaster_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint)
+{
+    char file[64];
+    LomRemasterPart part;
+    int placement = -1;
+
+    if (!code || !s_zukan || picture < 0 || picture >= LOM_ZUKAN_PICTURE_COUNT)
+    {
+        return;
+    }
+
+    zukan_file(picture, file, sizeof(file));
+
+    if (picture == LOM_ZUKAN_BOOK)
+    {
+        const int whole[4] = {s_title_ps1[0], s_title_ps1[1], s_title_ps1[2], s_title_ps1[3]};
+        placement = art_part(file, s_zukan_pictures[picture], s_title_ps1, s_title_hd, 1, 0, 0, whole, lom_native_widescreen_margin(), &part)
+                        ? place_parts(&part, 1)
+                        : -1;
+    }
+    else if (w > 0 && h > 0)
+    {
+        const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
+        placement = lom_remaster_picture_place(file, s_zukan_pictures[picture], NULL, xy, -1, -1);
+    }
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, (int)(tint & 0xFFFFFF), 0);
+    }
+
+    lom_remaster_picture_command(code, SPRITE_WORDS, placement);
+}
+
+/**
+ * @note The words are the Remaster's, in the language of its names, with its cancel button's mark for BACK: ○ on the
+ *       North American disc and × on the Japanese one, as their games use them. A word goes on the baseline, a 4.5th of
+ *       the font's size.
+ */
+int lom_remaster_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width)
+{
+    const char* text = s_zukan ? remaster_word(&s_zukan_words, word) : NULL;
+    char utf8[WORD_BYTES];
+    LomRemasterLine line;
+
+    if (!text)
+    {
+        return 0;
+    }
+
+    const char* tag = strstr(text, ZUKAN_CANCEL_TAG);
+
+    if (tag)
+    {
+        snprintf(utf8, sizeof(utf8), "%.*s%s%s", (int)(tag - text), text, ZUKAN_CANCEL_MARK, tag + strlen(ZUKAN_CANCEL_TAG));
+    }
+    else
+    {
+        snprintf(utf8, sizeof(utf8), "%s", text);
+    }
+
+    if (lom_remaster_line(lom_remaster_names_language(), utf8, ZUKAN_WORD_FILL, ZUKAN_WORD_SHADOW, &line) != 0)
+    {
+        return 0;
+    }
+
+    if (width)
+    {
+        *width = line.w;
+    }
+
+    if (!code)
+    {
+        return 1;
+    }
+
+    const int x0 = align == LOM_CARDS_ALIGN_RIGHT ? x - line.w : align == LOM_CARDS_ALIGN_CENTER ? x - line.w / 2 : x;
+    const int top = baseline - line.ascent;
+    const int xy[8] = {x0, top, x0 + line.w, top, x0, top + line.h, x0 + line.w, top + line.h};
+    const int placement = lom_remaster_picture_place(line.file, line.label, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, (int)(tint & 0xFFFFFF), 0);
+    }
+
+    lom_remaster_picture_command(code, SPRITE_WORDS, placement);
+    return placement >= 0;
 }

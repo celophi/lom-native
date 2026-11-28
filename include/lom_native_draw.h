@@ -250,6 +250,62 @@ extern "C"
     /** @brief Note the shop is starting to draw a frame, so a renderer can draw it from other art. */
     void lom_draw_shop_begin(void);
 
+    enum
+    {
+        LOM_ZUKAN_BOOK,
+        LOM_ZUKAN_ARROW_PREVIOUS,
+        LOM_ZUKAN_ARROW_NEXT,
+        LOM_ZUKAN_SCROLL_UP,
+        LOM_ZUKAN_SCROLL_DOWN,
+        LOM_ZUKAN_HIGHLIGHT,
+        LOM_ZUKAN_PICTURE_COUNT
+    };
+
+    enum
+    {
+        LOM_ZUKAN_WORD_PREVIOUS,
+        LOM_ZUKAN_WORD_NEXT,
+        LOM_ZUKAN_WORD_BACK,
+        LOM_ZUKAN_WORD_COUNT
+    };
+
+    /**
+     * @brief Note the encyclopedia is opening, so a renderer can decide whether to lay it out from other art.
+     * @return Nonzero when it does, until lom_draw_zukan_end.
+     */
+    int lom_draw_zukan_begin(void);
+
+    /** @brief Note the encyclopedia has closed. */
+    void lom_draw_zukan_end(void);
+
+    /** @brief Nonzero while the encyclopedia is laid out from other art. */
+    int lom_draw_zukan_on(void);
+
+    /**
+     * @brief Draw one of the encyclopedia's pictures from other art over a sprite the game has built for it.
+     * @param code The sprite's code word.
+     * @param picture LOM_ZUKAN_*.
+     * @param x Its left on the screen; the book covers the whole screen.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     */
+    void lom_draw_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint);
+
+    /**
+     * @brief Write one of the encyclopedia's words for its bar from other art over a sprite the game has built for it.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param word LOM_ZUKAN_WORD_*.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written.
+     */
+    int lom_draw_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width);
+
     /** @brief Note the shop has finished drawing a frame. */
     void lom_draw_shop_end(void);
 

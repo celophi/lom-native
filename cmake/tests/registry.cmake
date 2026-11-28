@@ -158,7 +158,7 @@ lom_add_test(NAME remaster-files-provider TIER 0 NO_HEADLESS LABELS platform COM
 lom_add_test(NAME disc-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-disc-files-provider-contract)
 lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-mod-files-provider-contract)
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
-foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_picture shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
+foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words
         world_select_loaded world_select_picture world_select_zoom

@@ -117,7 +117,7 @@ LOM_MENU_TEXT(dialog_label, "Dialog boxes");
 LOM_MENU_TEXT(dialog_help, "The windows people's words and the game's messages come up in, as the Remaster's boxes and lettering, with its "
                            "arrow for reading on.");
 LOM_MENU_TEXT(encyclopedia_label, "Encyclopedia");
-LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted.");
+LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted. With Widescreen on, the Remaster's book too, with its lettering.");
 LOM_MENU_TEXT(title_screen_label, "Title screen");
 LOM_MENU_TEXT(title_screen_help, "The title screen's background and logo, painted wide for Widescreen, and its menu and copyright line.");
 LOM_MENU_TEXT(hero_select_label, "Character select");

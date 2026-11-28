@@ -136,7 +136,7 @@
   "dialog_label": "Boîtes de dialogue",
   "dialog_help": "Les fenêtres où s'affichent les paroles des personnages et les messages du jeu, comme celles du Remaster, avec son écriture et sa flèche pour continuer.",
   "encyclopedia_label": "Encyclopédie",
-  "encyclopedia_help": "Les images de l'encyclopédie, repeintes.",
+  "encyclopedia_help": "Les images de l'encyclopédie, repeintes. En écran large, aussi le livre du Remaster, avec son écriture.",
   "title_screen_label": "Écran titre",
   "title_screen_help": "Le fond et le logo de l'écran titre, peints en large pour l'écran large, ainsi que son menu et la ligne de copyright.",
   "hero_select_label": "Choix du personnage",

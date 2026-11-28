@@ -508,6 +508,47 @@ extern "C"
     int lom_remaster_shop_hd(void);
 
     /**
+     * @brief Open the encyclopedia (lom_draw_zukan_begin): it's laid out as
+     *        the Remaster's book while Encyclopedia is on, Widescreen is, and
+     *        all its art is there, until lom_remaster_zukan_end.
+     * @return Nonzero when it is.
+     */
+    int lom_remaster_zukan_begin(void);
+
+    /** @brief Close the encyclopedia (lom_draw_zukan_end). */
+    void lom_remaster_zukan_end(void);
+
+    /** @brief Nonzero while the encyclopedia is laid out as the Remaster's book. */
+    int lom_remaster_zukan_on(void);
+
+    /**
+     * @brief Draw one of the encyclopedia's Remaster pictures over a sprite the
+     *        game built for it (lom_draw_zukan_picture).
+     * @param code The sprite's code word.
+     * @param picture LOM_ZUKAN_*.
+     * @param x Its left, on the PS1's screen; the book ignores it.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     */
+    void lom_remaster_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint);
+
+    /**
+     * @brief Write one of the encyclopedia's words for its bar, the Remaster's
+     *        own, over a sprite the game built for it (lom_draw_zukan_word).
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param word LOM_ZUKAN_WORD_*.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written.
+     */
+    int lom_remaster_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width);
+
+    /**
      * @brief Draw the Remaster's shop frame over one of FIELD's menu frames
      *        (lom_draw_field_menu_frame), while the shop is drawn with its art.
      * @param code The frame's first sprite's code word.

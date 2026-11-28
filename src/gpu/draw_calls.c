@@ -89,6 +89,31 @@ void lom_draw_shop_begin(void)
     lom_remaster_shop_begin();
 }
 
+int lom_draw_zukan_begin(void)
+{
+    return lom_remaster_zukan_begin();
+}
+
+void lom_draw_zukan_end(void)
+{
+    lom_remaster_zukan_end();
+}
+
+int lom_draw_zukan_on(void)
+{
+    return lom_remaster_zukan_on();
+}
+
+void lom_draw_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint)
+{
+    lom_remaster_zukan_picture(code, picture, x, y, w, h, tint);
+}
+
+int lom_draw_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width)
+{
+    return lom_remaster_zukan_word(code, word, x, baseline, align, tint, width);
+}
+
 void lom_draw_shop_end(void)
 {
     lom_remaster_shop_end();

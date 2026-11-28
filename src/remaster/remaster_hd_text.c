@@ -407,7 +407,7 @@ int lom_remaster_menu_text(void* code, const unsigned char* text, int colour, in
 
 int lom_remaster_screen_text_hd(void)
 {
-    return lom_remaster_menu_hd() || lom_remaster_gname_layout() || lom_remaster_shop_hd();
+    return lom_remaster_menu_hd() || lom_remaster_gname_layout() || lom_remaster_shop_hd() || lom_remaster_zukan_on();
 }
 
 int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width)

@@ -136,7 +136,7 @@
   "dialog_label": "会話ウインドウ",
   "dialog_help": "人物のセリフやゲームのメッセージが出るウインドウを、リマスター版のものにします。文字と続きを読む矢印もリマスター版です。",
   "encyclopedia_label": "事典",
-  "encyclopedia_help": "事典の絵を、描き直されたものにします。",
+  "encyclopedia_help": "事典の絵を、描き直されたものにします。ワイド画面では、本と文字もリマスター版になります。",
   "title_screen_label": "タイトル画面",
   "title_screen_help": "タイトル画面の背景とロゴ（ワイド画面向けに横長に描かれています）、メニューと著作権表示です。",
   "hero_select_label": "キャラクター選択",
