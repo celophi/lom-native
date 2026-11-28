@@ -476,16 +476,21 @@ extern "C"
      * @param y Its top.
      * @param w Its width.
      * @param h Its height.
+     * @param window_w The window's own frame's width, which picks the box: the
+     *        same as @p w unless it's opening or closing.
+     * @param window_h Its height.
      */
-    void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h);
+    void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h);
 
     /**
      * @brief Draw the Remaster's page arrow over the prompt one of FIELD's
      *        text windows shows when there's more to read
      *        (lom_draw_text_window_prompt).
      * @param code The prompt sprite's code word.
+     * @param frame The prompt's frame: 0 lit and 1 dark as it blinks, 2
+     *        pushed in.
      */
-    void lom_remaster_text_window_prompt(void* code);
+    void lom_remaster_text_window_prompt(void* code, int frame);
 
     /**
      * @brief How far one of the letters in one of FIELD's text windows moves

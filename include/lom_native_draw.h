@@ -232,16 +232,20 @@ extern "C"
      * @param y Its top.
      * @param w Its width.
      * @param h Its height.
+     * @param window_w The window's own frame's width, the same as @p w unless
+     *              it's opening or closing.
+     * @param window_h Its height.
      */
-    void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h);
+    void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h);
 
     /**
      * @brief Draw the prompt one of FIELD's text windows shows when there's
      *        more to read, a sprite the game has built, so a renderer can draw
      *        it from other art.
      * @param code The sprite's code word.
+     * @param frame Which of its frames: 0 and 1 as it blinks, 2 pushed in.
      */
-    void lom_draw_text_window_prompt(void* code);
+    void lom_draw_text_window_prompt(void* code, int frame);
 
     /**
      * @brief How far one of the letters in one of FIELD's text windows moves

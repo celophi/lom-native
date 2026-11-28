@@ -1691,6 +1691,10 @@ void lom_remaster_hero_select_strip(void* code, int entry, int x, int y)
 #define WINDOW_SLICE 10
 #define WINDOW_ROWS 3
 #define WINDOW_PROMPT_H 8
+#define WINDOW_EDGES 16
+#define WINDOW_LINE 16
+#define WINDOW_MOST_LINES 5
+#define WINDOW_LABEL_BYTES 32
 
 /**
  * @brief Load the Remaster's dialog box art.
@@ -1709,7 +1713,50 @@ int lom_remaster_dialog_ready(void)
     return window_art_ready(NULL, NULL);
 }
 
-int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, int row, LomRemasterPart parts[3])
+/**
+ * @brief Pick the Remaster's box for a window of some size: the one with as many lines as the window, up to its most,
+ *        in whichever of its widths is nearest the window's (its widest only comes with one line), or the three-line
+ *        wide one it always has when that one can't be drawn.
+ * @param w The window's frame's width.
+ * @param h Its height.
+ * @param label Set to the box's label, WINDOW_LABEL_BYTES long.
+ * @param hd_w Set to its width, in its own pixels.
+ * @param hd_h Set to its height.
+ * @return Nonzero when a box can be drawn.
+ */
+static int window_panel(int w, int h, char* label, int* hd_w, int* hd_h)
+{
+    static const struct
+    {
+        const char* name;
+        int hd_w;
+        int one_line;
+    } widths[] = {{"narrow", 1240, 0}, {"wide", 1384, 0}, {"exlarge", 1532, 1}};
+    const int lines = (h - WINDOW_EDGES + WINDOW_LINE / 2) / WINDOW_LINE;
+    const int kept = lines < 1 ? 1 : lines > WINDOW_MOST_LINES ? WINDOW_MOST_LINES : lines;
+    int best = -1;
+
+    for (int i = 0; i < (int)(sizeof(widths) / sizeof(widths[0])); ++i)
+    {
+        if ((!widths[i].one_line || kept == 1) &&
+            (best < 0 || abs(widths[i].hd_w * 2 - w * 9) < abs(widths[best].hd_w * 2 - w * 9)))
+        {
+            best = i;
+        }
+    }
+
+    snprintf(label, WINDOW_LABEL_BYTES, "%s_%dline", widths[best].name, kept);
+
+    if (lom_remaster_picture_ready(WINDOW_FILE, label, hd_w, hd_h))
+    {
+        return 1;
+    }
+
+    snprintf(label, WINDOW_LABEL_BYTES, "%s", WINDOW_PANEL);
+    return lom_remaster_picture_ready(WINDOW_FILE, label, hd_w, hd_h);
+}
+
+int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, int hd_w, int hd_h, int row, LomRemasterPart parts[3])
 {
     const int corner = WINDOW_SLICE < w / 2 ? (WINDOW_SLICE < h / 2 ? WINDOW_SLICE : h / 2) : (w / 2 < h / 2 ? w / 2 : h / 2);
     const int hd_corner = corner * WINDOW_SLICE_HD / WINDOW_SLICE;
@@ -1734,7 +1781,7 @@ int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, i
         LomRemasterPart* part = &parts[count++];
         memset(part, 0, sizeof(*part));
         snprintf(part->file, sizeof(part->file), "%s", WINDOW_FILE);
-        snprintf(part->label, sizeof(part->label), "%s", WINDOW_PANEL);
+        snprintf(part->label, sizeof(part->label), "%s", label);
         part->area[0] = us[column];
         part->area[1] = vs[row];
         part->area[2] = us[column + 1] - us[column];
@@ -1747,18 +1794,20 @@ int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, i
 
 /**
  * @note The Remaster's boxes come in a few fixed sizes, where the PS1 sizes its
- *       windows to their text, so one of its boxes is drawn at any size: its
- *       corners as they are, at 4.5 times, and its edges and middle stretched
- *       between them. Its grain runs across, so stretching it doesn't show. A
- *       row of it goes over each of the frame's first three primitives, which
- *       a frame always has, and the rest draw nothing. It's drawn as it is,
- *       over what's there, as the Remaster's boxes are.
+ *       windows to their text, so the nearest of its boxes to the window's own
+ *       size (window_panel) is drawn at the size asked for: its corners as they
+ *       are, at 4.5 times, and its edges and middle stretched between them. It's
+ *       picked by the window's size, not the frame's, so a window opening or
+ *       closing keeps its box. A row of it goes over each of the frame's first
+ *       three primitives, which a frame always has, and the rest draw nothing.
+ *       It's drawn as it is, over what's there, as the Remaster's boxes are.
  */
-void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h)
+void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h)
 {
+    char label[WINDOW_LABEL_BYTES];
     int hd_w = 0, hd_h = 0;
 
-    if (!code || count <= 0 || w <= 0 || h <= 0 || !window_art_ready(&hd_w, &hd_h))
+    if (!code || count <= 0 || w <= 0 || h <= 0 || !window_art_ready(NULL, NULL) || !window_panel(window_w, window_h, label, &hd_w, &hd_h))
     {
         return;
     }
@@ -1766,7 +1815,7 @@ void lom_remaster_text_window_frame(void* code, int words, int stride, int count
     for (int i = 0; i < count; ++i)
     {
         LomRemasterPart parts[3];
-        const int placed = i < WINDOW_ROWS ? lom_remaster_window_slices(x, y, w, h, hd_w, hd_h, i, parts) : 0;
+        const int placed = i < WINDOW_ROWS ? lom_remaster_window_slices(x, y, w, h, label, hd_w, hd_h, i, parts) : 0;
         int first = -1, last = -1;
 
         for (int part = 0; part < placed; ++part)
@@ -1788,22 +1837,36 @@ void lom_remaster_text_window_frame(void* code, int words, int stride, int count
 /**
  * @note The Remaster's page arrow is the PS1's prompt at 4.5 times, so it goes
  *       where the PS1's is, on the middle of its height, over the bottom of the
- *       box, lit as the Remaster shows it while there's more to read.
+ *       box. It blinks lit and dark as the PS1's does, and shows pushed in when
+ *       the PS1's does, on the button being pressed; an arrow the Remaster
+ *       hasn't got is drawn lit.
  */
-void lom_remaster_text_window_prompt(void* code)
+void lom_remaster_text_window_prompt(void* code, int frame)
 {
+    static const char* const arrows[] = {WINDOW_PROMPT, "forwardpage_off", "forwardpage_push"};
+    const char* arrow = frame > 0 && frame < 3 ? arrows[frame] : WINDOW_PROMPT;
     int aw = 0, ah = 0;
 
-    if (!code || !window_art_ready(NULL, NULL) || !lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PROMPT, &aw, &ah))
+    if (!code || !window_art_ready(NULL, NULL))
     {
         return;
+    }
+
+    if (!lom_remaster_picture_ready(WINDOW_FILE, arrow, &aw, &ah))
+    {
+        arrow = WINDOW_PROMPT;
+
+        if (!lom_remaster_picture_ready(WINDOW_FILE, arrow, &aw, &ah))
+        {
+            return;
+        }
     }
 
     uint32_t* words = code;
     const int w = (aw * 2 + 4) / 9, h = (ah * 2 + 4) / 9;
     const int x = (int16_t)(words[1] & 0xFFFF), y = (int16_t)(words[1] >> 16) + (WINDOW_PROMPT_H - h) / 2;
     const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
-    const int placement = lom_remaster_picture_place(WINDOW_FILE, WINDOW_PROMPT, NULL, xy, -1, -1);
+    const int placement = lom_remaster_picture_place(WINDOW_FILE, arrow, NULL, xy, -1, -1);
 
     if (placement >= 0)
     {

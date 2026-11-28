@@ -2922,7 +2922,8 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
 
         texture_u_origin = 0;
         lom_draw_text_window_frame(FIELD_TEXT_CODE(frame_start), FIELD_TEXT_SPRITE_WORDS, sizeof(SPRT), (s32)((packet_cursor - frame_start) / sizeof(SPRT)),
-                                   state->x, state->y, field_text_content_width(state) + 2 * FIELD_TEXT_FRAME_EDGE, state->height + 2 * FIELD_TEXT_FRAME_EDGE);
+                                   state->x, state->y, field_text_content_width(state) + 2 * FIELD_TEXT_FRAME_EDGE, state->height + 2 * FIELD_TEXT_FRAME_EDGE,
+                                   field_text_content_width(state) + 2 * FIELD_TEXT_FRAME_EDGE, state->height + 2 * FIELD_TEXT_FRAME_EDGE);
     }
 
     uv_base = FIELD_TEXT_CACHE_V;
@@ -3134,7 +3135,7 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
                 prim->sprite.u0 = FIELD_TEXT_PROMPT_U;
                 prim->sprite.v0 = FIELD_TEXT_FRAME_V + state->prompt_frame * 8;
                 prim->sprite_words.wh = FIELD_TEXT_SPRITE_SIZE(16, 8);
-                lom_draw_text_window_prompt(FIELD_TEXT_CODE(prim));
+                lom_draw_text_window_prompt(FIELD_TEXT_CODE(prim), state->prompt_frame);
             }
         }
     }
@@ -3606,7 +3607,8 @@ static void field_text_build_transition_packets(FieldTextState* state, FieldText
     }
 
     lom_draw_text_window_frame(FIELD_TEXT_CODE(first), FIELD_TEXT_QUAD_WORDS, sizeof(POLY_FT4), (s32)((packet_cursor - first) / sizeof(POLY_FT4)), quad->x0,
-                               quad->y0, quad->x3 - quad->x0, quad->y3 - quad->y0);
+                               quad->y0, quad->x3 - quad->x0, quad->y3 - quad->y0, field_text_content_width(state) + 2 * FIELD_TEXT_FRAME_EDGE,
+                               state->height + 2 * FIELD_TEXT_FRAME_EDGE);
     texture_u_origin = 0;
     texture_v_origin = FIELD_TEXT_CACHE_V;
     u = state->region_start_u;

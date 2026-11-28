@@ -327,6 +327,7 @@ extern "C"
      * @param y Its top.
      * @param w Its width.
      * @param h Its height.
+     * @param label Which of the Remaster's boxes.
      * @param hd_w The box's width, in its own pixels.
      * @param hd_h Its height.
      * @param row 0 for the top, 1 the middle, 2 the bottom.
@@ -334,7 +335,7 @@ extern "C"
      *        label, the part of it and the four points it covers.
      * @return How many parts, 0 when the row has no height.
      */
-    int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, int row, LomRemasterPart parts[3]);
+    int lom_remaster_window_slices(int x, int y, int w, int h, const char* label, int hd_w, int hd_h, int row, LomRemasterPart parts[3]);
 
     /**
      * @brief Nonzero when FIELD's text windows are drawn as the Remaster's

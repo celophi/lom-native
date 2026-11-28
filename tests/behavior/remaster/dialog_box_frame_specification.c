@@ -23,6 +23,8 @@
 #define SPRITE_CODE 0x64
 #define FRAME_PIECES 12
 #define PANEL 0xE0D088FFu
+#define ONE_LINE_PANEL 0xD8C880FFu
+#define NARROW_PANEL 0xC8B870FFu
 
 static RemasterFilesProviderFake s_files_fake;
 static HdRendererProviderFake s_renderer_fake;
@@ -30,11 +32,14 @@ static HdRendererProviderFake s_renderer_fake;
 static RemasterPicture s_window_pictures[] = {
     {"wide_3line", 1384, 306, PANEL, 0, NULL, 0, NULL},
     {"forwardpage_on", 70, 32, 0xF0A020FFu, 0, NULL, 0, NULL},
+    {"wide_1line", 1384, 150, ONE_LINE_PANEL, 0, NULL, 0, NULL},
+    {"narrow_3line", 1240, 306, NARROW_PANEL, 0, NULL, 0, NULL},
 };
-static int s_window_picture_count = 2;
+static int s_window_picture_count = 4;
 static int s_switch = 1;
 static int s_opening = 0;
-static int s_frame[4] = {20, 150, 200, 56};
+static int s_frame[4] = {20, 150, 300, 64};
+static int s_window[2] = {300, 64};
 static SPRT s_sprites[FRAME_PIECES];
 static POLY_FT4 s_quads[FRAME_PIECES];
 
@@ -81,12 +86,14 @@ static void when_a_text_window_draws_its_frame(void)
 
     if (s_opening)
     {
-        lom_draw_text_window_frame(&s_quads[0].r0, QUAD_WORDS, sizeof(POLY_FT4), FRAME_PIECES, s_frame[0], s_frame[1], s_frame[2], s_frame[3]);
+        lom_draw_text_window_frame(&s_quads[0].r0, QUAD_WORDS, sizeof(POLY_FT4), FRAME_PIECES, s_frame[0], s_frame[1], s_frame[2], s_frame[3], s_window[0],
+                                   s_window[1]);
         gpu_draw(&s_quads[0].r0, QUAD_WORDS, sizeof(POLY_FT4), FRAME_PIECES);
     }
     else
     {
-        lom_draw_text_window_frame(&s_sprites[0].r0, SPRITE_WORDS, sizeof(SPRT), FRAME_PIECES, s_frame[0], s_frame[1], s_frame[2], s_frame[3]);
+        lom_draw_text_window_frame(&s_sprites[0].r0, SPRITE_WORDS, sizeof(SPRT), FRAME_PIECES, s_frame[0], s_frame[1], s_frame[2], s_frame[3], s_window[0],
+                                   s_window[1]);
         gpu_draw(&s_sprites[0].r0, SPRITE_WORDS, sizeof(SPRT), FRAME_PIECES);
     }
 }
@@ -116,8 +123,8 @@ SPECIFICATION(draws_the_remasters_box, "Dialog box frame should draw the Remaste
     CHECK(s_renderer_fake.quad_count == 9);
     CHECK(s_renderer_fake.quads[0].colour == PANEL && s_renderer_fake.quads[0].rgb == 0x808080 && s_renderer_fake.quads[0].alpha == 0xFF);
     covers(0, 20, 150, 30, 160);
-    covers(4, 30, 160, 210, 196);
-    covers(8, 210, 196, 220, 206);
+    covers(4, 30, 160, 310, 204);
+    covers(8, 310, 204, 320, 214);
 
     for (int i = 0; i < FRAME_PIECES; ++i)
     {
@@ -126,11 +133,11 @@ SPECIFICATION(draws_the_remasters_box, "Dialog box frame should draw the Remaste
 }
 
 /**
- * @brief Given a window still opening, its frame warped quads in a small rectangle; when it's drawn; then the box is
- *        drawn over the rectangle, its corners made small enough to fit, and with no room between them for its middle
- *        row, just its top and bottom.
+ * @brief Given a three-line window still opening, its frame warped quads in a small rectangle; when it's drawn; then
+ *        the window's own box is drawn over the rectangle, its corners made small enough to fit, and with no room
+ *        between them for its middle row, just its top and bottom.
  */
-SPECIFICATION(draws_the_box_while_it_opens, "Dialog box frame should draw the Remaster's box over a window as it opens")
+SPECIFICATION(draws_the_box_while_it_opens, "Dialog box frame should draw the window's Remaster box over it as it opens")
 {
     s_opening = 1;
     memcpy(s_frame, (int[4]){100, 100, 12, 8}, sizeof(s_frame));
@@ -138,8 +145,52 @@ SPECIFICATION(draws_the_box_while_it_opens, "Dialog box frame should draw the Re
     when_a_text_window_draws_its_frame();
 
     CHECK(s_renderer_fake.quad_count == 6);
+    CHECK(s_renderer_fake.quads[0].colour == PANEL);
     covers(0, 100, 100, 104, 104);
     covers(5, 108, 104, 112, 108);
+}
+
+/**
+ * @brief Given a window with one line; when its frame is drawn; then it's the Remaster's one-line box.
+ */
+SPECIFICATION(draws_the_box_with_the_windows_lines, "Dialog box frame should draw the Remaster's box with as many lines as the window")
+{
+    memcpy(s_frame, (int[4]){20, 150, 300, 32}, sizeof(s_frame));
+    memcpy(s_window, (int[2]){300, 32}, sizeof(s_window));
+
+    when_a_text_window_draws_its_frame();
+
+    CHECK(s_renderer_fake.quad_count == 9);
+    CHECK(s_renderer_fake.quads[0].colour == ONE_LINE_PANEL);
+}
+
+/**
+ * @brief Given a window narrower than the Remaster's wide box, nearer its narrow one; when its frame is drawn; then it's
+ *        the narrow one.
+ */
+SPECIFICATION(draws_the_box_nearest_the_windows_width, "Dialog box frame should draw the Remaster's box nearest the window's width")
+{
+    memcpy(s_frame, (int[4]){20, 150, 260, 64}, sizeof(s_frame));
+    memcpy(s_window, (int[2]){260, 64}, sizeof(s_window));
+
+    when_a_text_window_draws_its_frame();
+
+    CHECK(s_renderer_fake.quads[0].colour == NARROW_PANEL);
+}
+
+/**
+ * @brief Given a window with four lines and the Remaster without its four-line box; when its frame is drawn; then it's
+ *        the three-line one, stretched.
+ */
+SPECIFICATION(draws_the_three_line_box_without_the_windows, "Dialog box frame should draw the three-line box when the Remaster hasn't got the window's")
+{
+    memcpy(s_frame, (int[4]){20, 150, 300, 80}, sizeof(s_frame));
+    memcpy(s_window, (int[2]){300, 80}, sizeof(s_window));
+
+    when_a_text_window_draws_its_frame();
+
+    CHECK(s_renderer_fake.quad_count == 9);
+    CHECK(s_renderer_fake.quads[0].colour == PANEL);
 }
 
 /**

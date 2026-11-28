@@ -74,14 +74,14 @@ void lom_draw_title_menu(void* code, int part, int index, int selected)
     lom_remaster_title_menu(code, part, index, selected);
 }
 
-void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h)
+void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h)
 {
-    lom_remaster_text_window_frame(code, words, stride, count, x, y, w, h);
+    lom_remaster_text_window_frame(code, words, stride, count, x, y, w, h, window_w, window_h);
 }
 
-void lom_draw_text_window_prompt(void* code)
+void lom_draw_text_window_prompt(void* code, int frame)
 {
-    lom_remaster_text_window_prompt(code);
+    lom_remaster_text_window_prompt(code, frame);
 }
 
 int lom_draw_text_window_advance(int window, int line, int x, int code, int width)
