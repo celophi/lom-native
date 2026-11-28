@@ -119,9 +119,24 @@ SPECIFICATION(writes_the_line_in_the_remasters_font, "Dialog text line should wr
     when_a_text_window_draws_a_line();
 
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 150, 51, 150, 20, 162, 51, 162}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 150, 52, 150, 20, 162, 52, 162}, sizeof(int[8])) == 0);
     CHECK(s_renderer_fake.quads[0].colour == hd_renderer_fake_written(0x6A4A31));
     CHECK(s_sprites[0].code != SPRITE_CODE && s_sprites[1].code != SPRITE_CODE);
+}
+
+/**
+ * @brief Given "YO" typed, a line whose letters alone would be 20.7 of the PS1's pixels across; when it's drawn; then
+ *        its picture is made a whole number of the PS1's pixels wide and drawn at exactly a 4.5th, as every line is
+ *        however long it is, so the letters already typed don't shift as each new one goes on.
+ */
+SPECIFICATION(draws_every_length_at_the_same_size, "Dialog text line should draw a line at the same size however long it is as it's typed")
+{
+    s_typed = "YO";
+
+    when_a_text_window_draws_a_line();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+    CHECK((s_renderer_fake.quads[0].uv[2] - s_renderer_fake.quads[0].uv[0]) * 2 == (s_renderer_fake.quads[0].xy[2] - s_renderer_fake.quads[0].xy[0]) * 9);
 }
 
 /**
@@ -135,7 +150,7 @@ SPECIFICATION(writes_only_what_shows_of_a_line_scrolling_out, "Dialog text line 
     when_a_text_window_draws_a_line();
 
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 156, 51, 156, 20, 162, 51, 162}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 156, 52, 156, 20, 162, 52, 162}, sizeof(int[8])) == 0);
 }
 
 /**

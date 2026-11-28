@@ -397,6 +397,8 @@ int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, 
 #define DIALOG_WIDE_SPACE 0x80
 #define DIALOG_LABEL_BYTES 320
 #define DIALOG_MOVE '\x02'
+#define DIALOG_SHADOW 3
+#define DIALOG_STEP (HD_W * 2 / PS1_W)
 
 typedef struct
 {
@@ -471,7 +473,9 @@ static DialogLine* dialog_line(int window, int line)
 /**
  * @brief Put together the label of a window's line, as the Remaster's fonts write it: the colours of the window's
  *        palette it uses, then its letters, each word moved to where the game put it so the line keeps the game's
- *        spacing between words and the font's own inside them.
+ *        spacing between words and the font's own inside them, then a move that makes its picture a whole number of
+ *        DIALOG_STEPs wide, two of the PS1's pixels, so it's drawn at exactly a 4.5th however long it gets as it's
+ *        typed and the letters already there don't shift.
  * @param line The line.
  * @param clut The window's text palette, as a primitive has it.
  * @param label Where it goes.
@@ -481,7 +485,7 @@ static DialogLine* dialog_line(int window, int line)
 static int dialog_label(const DialogLine* line, int clut, char* label, size_t room)
 {
     const int palette_x = (clut & 0x3F) << 4, palette_y = (clut >> 6) & 0x1FF;
-    int colours = 0, letters = 0, colour = 0, word_start = 1;
+    int colours = 0, letters = 0, colour = 0, word_start = 1, pen = 0, written;
     size_t at;
 
     for (int i = 0; i < line->count; ++i)
@@ -532,7 +536,8 @@ static int dialog_label(const DialogLine* line, int clut, char* label, size_t ro
 
         if (word_start && (glyph->x != 0 || i != 0))
         {
-            const int written = snprintf(label + at, room - at, "%c%d;", DIALOG_MOVE, glyph->x * HD_W / PS1_W);
+            pen = glyph->x * HD_W / PS1_W;
+            written = snprintf(label + at, room - at, "%c%d;", DIALOG_MOVE, pen);
 
             if (written <= 0 || at + (size_t)written >= room)
             {
@@ -541,6 +546,8 @@ static int dialog_label(const DialogLine* line, int clut, char* label, size_t ro
 
             at += (size_t)written;
         }
+
+        pen += glyph->hd;
 
         word_start = 0;
 
@@ -562,8 +569,8 @@ static int dialog_label(const DialogLine* line, int clut, char* label, size_t ro
         }
     }
 
-    label[at] = 0;
-    return 0;
+    written = snprintf(label + at, room - at, "%c%d;", DIALOG_MOVE, (pen + DIALOG_SHADOW + DIALOG_STEP - 1) / DIALOG_STEP * DIALOG_STEP - DIALOG_SHADOW);
+    return written > 0 && at + (size_t)written < room ? 0 : -1;
 }
 
 /**

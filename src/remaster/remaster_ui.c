@@ -470,7 +470,8 @@ static int line_move(const char** q)
  * @param label "%" then the colours, each fill and shadow as RRGGBBRRGGBB,
  *        then "|" and the text in UTF-8, in which LINE_COLOUR and a digit
  *        switches to that colour, and LINE_MOVE, a number and ";" moves the
- *        next letter that many of the fonts' pixels from the line's start.
+ *        next letter that many of the fonts' pixels from the line's start,
+ *        making the line at least that long.
  * @param w Set to the picture's width.
  * @param h Set to its height, the fonts' line and the shadow's drop.
  * @return The pixels, with a margin, which the caller frees, or NULL when no
@@ -512,6 +513,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
         if (*q == LINE_MOVE)
         {
             pen = line_move(&q);
+            width = pen > width ? pen : width;
             continue;
         }
 
