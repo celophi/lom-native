@@ -63,6 +63,32 @@ class DiskModFilesProvider : public ModFilesProvider
 
         return !failed;
     }
+
+    bool write(const std::filesystem::path& path, const std::string& bytes) override
+    {
+        std::filesystem::path partial = path;
+        partial += ".partial";
+
+        {
+            std::ofstream output(partial, std::ios::binary | std::ios::trunc);
+
+            if (!output || !output.write(bytes.data(), static_cast<std::streamsize>(bytes.size())) || !output.flush())
+            {
+                return false;
+            }
+        }
+
+        std::error_code failed;
+        std::filesystem::rename(partial, path, failed);
+
+        if (failed)
+        {
+            std::filesystem::remove(partial, failed);
+            return false;
+        }
+
+        return true;
+    }
 };
 
 DiskModFilesProvider disk;

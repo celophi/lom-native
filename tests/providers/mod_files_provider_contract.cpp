@@ -87,6 +87,27 @@ void lists_a_mods_files(lom::mods::ModFilesProvider& provider, const std::filesy
     CHECK(!provider.files_under(folder / "missing", none));
 }
 
+/**
+ * @brief Check a provider writes a file in the mods folder whole, replacing what was there, and fails where there's no
+ *        folder to write in.
+ * @param provider The provider.
+ * @param folder The mods folder.
+ * @note Given a mods folder, when the provider writes mods.ini and then writes it again, then reading it gets the
+ *       second whole, with nothing left beside it; when it writes into a folder that isn't there, then it fails.
+ */
+void writes_a_file_whole(lom::mods::ModFilesProvider& provider, const std::filesystem::path& folder)
+{
+    std::string bytes;
+    std::vector<std::filesystem::path> files;
+
+    CHECK(provider.write(folder / "mods.ini", "first\n"));
+    CHECK(provider.read(folder / "mods.ini", bytes) && bytes == "first\n");
+    CHECK(provider.write(folder / "mods.ini", "second\nseed=5\n"));
+    CHECK(provider.read(folder / "mods.ini", bytes) && bytes == "second\nseed=5\n");
+    CHECK(provider.files_under(folder, files) && files.size() == 1);
+    CHECK(!provider.write(folder / "missing" / "mods.ini", "first\n"));
+}
+
 class StandIn : public lom::mods::ModFilesProvider
 {
   public:
@@ -111,6 +132,11 @@ class StandIn : public lom::mods::ModFilesProvider
     }
 
     bool files_under(const std::filesystem::path&, std::vector<std::filesystem::path>&) override
+    {
+        return false;
+    }
+
+    bool write(const std::filesystem::path&, const std::string&) override
     {
         return false;
     }
@@ -143,8 +169,12 @@ int main()
     lists_a_mods_files(lom::mods::mod_files_provider(), folder);
     std::error_code ignored;
     std::filesystem::remove_all(folder, ignored);
+    const std::filesystem::path mods = new_folder();
+    std::filesystem::remove_all(mods / "scripts", ignored);
+    writes_a_file_whole(lom::mods::mod_files_provider(), mods);
+    std::filesystem::remove_all(mods, ignored);
 
     another_provider_can_stand_in_and_step_back();
-    std::puts("mod-files-provider: reads mods' files from the disk");
+    std::puts("mod-files-provider: reads mods' files from the disk and writes the mods folder's");
     return 0;
 }

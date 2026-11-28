@@ -54,6 +54,15 @@ class ModFilesProvider
      * @return True when the folder could be listed.
      */
     virtual bool files_under(const std::filesystem::path& folder, std::vector<std::filesystem::path>& files) = 0;
+
+    /**
+     * @brief Write a whole file in the mods folder, like mods.ini, so whoever reads it next finds all of what was
+     *        there or all of the new, never half.
+     * @param path The file.
+     * @param bytes What goes in it.
+     * @return True when it was written.
+     */
+    virtual bool write(const std::filesystem::path& path, const std::string& bytes) = 0;
 };
 
 /**

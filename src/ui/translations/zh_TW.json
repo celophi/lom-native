@@ -32,7 +32,7 @@
   "no_gamepad": "未連接控制器",
   "pause_unfocused_label": "失去焦點時暫停",
   "pause_unfocused_help": "切換到其他視窗時暫停遊戲和聲音。回來時繼續。",
-  "mod_toggle_note": "在這裡關閉後，下次遊玩時會重新開啟。載入哪些模組由啟動器的「模組」視窗決定。",
+  "mod_toggle_note": "在這裡關閉後，會一直保持關閉，直到你在這裡重新開啟。這一頁顯示哪些模組由啟動器的「模組」視窗決定。",
   "mods_empty_label": "這裡沒有可開關的模組",
   "mods_empty_help": "可以在遊玩時開關的模組，在啟動器的「模組」視窗中開啟後會顯示在這裡。",
   "seed_label": "種子：%s",

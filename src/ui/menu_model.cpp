@@ -181,7 +181,7 @@ const RemasterPart remaster_parts[] = {
     {LOM_REMASTER_SWITCH_EFFECTS, remaster_effects_label, remaster_effects_help},
     {LOM_REMASTER_SWITCH_TEXT, remaster_text_label, remaster_text_help},
 };
-LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it's back on the next time you play. The launcher's Mods window decides which mods load.");
+LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it stays off until you turn it back on here. The launcher's Mods window decides which mods are on this page.");
 LOM_MENU_TEXT(mods_empty_label, "No mods to turn on and off here");
 LOM_MENU_TEXT(mods_empty_help, "Mods that can be turned on and off while you play show here, once they're on in the launcher's Mods window.");
 LOM_MENU_TEXT(seed_label, "Seed: %s");

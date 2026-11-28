@@ -10,7 +10,7 @@ A few mods come with lom-native: Always run, Quick fights, No natural healing, S
 
 Order matters. When two mods set the same thing, the one lower in the list wins, and the Mods window says which mod overrides which.
 
-Some mods can also be turned off and on while you play, from the Mods page in the game's menu (F1). The ones that come with lom-native all can, except Japanese balance, which is on or off for the whole time you play. Only mods you turned on in the launcher show up there. Turning one off in F1 lasts until you close the game; the next time you press Play, the launcher's Mods window decides again.
+Some mods can also be turned off and on while you play, from the Mods page in the game's menu (F1). The ones that come with lom-native all can, except Japanese balance, which is on or off for the whole time you play. Only mods you turned on in the launcher show up there. Turning one off in F1 keeps it off the next time you play too, until you turn it back on there, and the launcher's Mods window marks it as off in the game's menu. Turning a mod off in the launcher takes it out of F1, and when you turn it back on there it starts on again.
 
 If the game won't load a mod, the Mods window grays it out and says why. The same goes for the game: it says so on screen when it starts, and the reason is in the log.
 

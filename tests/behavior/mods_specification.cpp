@@ -7,6 +7,7 @@
 #include "../../include/lom_native_notices.h"
 #include "../../include/lom_native_random.h"
 #include "../../include/lom_native_switches.h"
+#include "../../src/mods/mod_files_provider.h"
 #include "../../src/mods/mod_manifest.h"
 #include "../../src/mods/mod_scripts.h"
 
@@ -22,6 +23,76 @@
 #include "../support/platform/lom_test_posix.h"
 
 static std::string s_mods_root;
+
+class KeepWrites : public lom::mods::ModFilesProvider
+{
+  public:
+    /**
+     * @brief Read the mods from the disk but keep what the game writes in memory, so the test sets in the source tree
+     *        stay as they are and a check can read what was written.
+     * @param disk The disk's provider.
+     */
+    explicit KeepWrites(lom::mods::ModFilesProvider& disk) : disk_(disk)
+    {
+    }
+
+    bool read(const std::filesystem::path& path, std::string& bytes) override
+    {
+        const auto kept = written.find(path.lexically_normal().generic_string());
+
+        if (kept == written.end())
+        {
+            return disk_.read(path, bytes);
+        }
+
+        bytes = kept->second;
+        return true;
+    }
+
+    std::optional<std::uintmax_t> size(const std::filesystem::path& path) override
+    {
+        return disk_.size(path);
+    }
+
+    bool is_file(const std::filesystem::path& path) override
+    {
+        return disk_.is_file(path);
+    }
+
+    bool is_folder(const std::filesystem::path& path) override
+    {
+        return disk_.is_folder(path);
+    }
+
+    bool files_under(const std::filesystem::path& folder, std::vector<std::filesystem::path>& files) override
+    {
+        return disk_.files_under(folder, files);
+    }
+
+    bool write(const std::filesystem::path& path, const std::string& bytes) override
+    {
+        written[path.lexically_normal().generic_string()] = bytes;
+        return true;
+    }
+
+    std::map<std::string, std::string> written;
+
+  private:
+    lom::mods::ModFilesProvider& disk_;
+};
+
+static KeepWrites* s_files;
+
+/**
+ * @brief What the game last wrote to a test set's mods.ini.
+ * @param set The set.
+ * @return The file, or "(unwritten)" when the game hasn't written it.
+ */
+static std::string written_list(const char* set)
+{
+    const auto kept = s_files->written.find((std::filesystem::path(s_mods_root) / set / "mods.ini").lexically_normal().generic_string());
+    return kept == s_files->written.end() ? std::string("(unwritten)") : kept->second;
+}
 
 static std::string s_examples_root;
 
@@ -613,7 +684,10 @@ static int relations()
 /**
  * @brief Check the mods that ask for a switch in F1 get one, and only those:
  *        turning a mod off there takes its switches away and stops its hooks,
- *        and turning it back on brings them back.
+ *        and turning it back on brings them back. A mod turned off is kept off
+ *        in mods.ini, with an "off=" line the launcher's Mods window shows,
+ *        leaving its list of mods and the rest of the file as they are, and
+ *        the next game starts it off.
  * @return 0. A failed check stops the test.
  */
 static int toggles()
@@ -627,20 +701,45 @@ static int toggles()
     lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 1);
     CHECK(s_money == 1010);
 
+    CHECK(written_list("toggles") == "(unwritten)");
+
     lom_native_mod_toggles_set(0, 0);
+    CHECK(written_list("toggles") == "runner\nearner\nfixed\noff=runner\n");
     lom_native_mod_toggles_set(1, 0);
+    CHECK(written_list("toggles") == "runner\nearner\nfixed\noff=runner\noff=earner\n");
     CHECK(!lom_native_switch(LOM_SWITCH_ALWAYS_RUN) && lom_native_switch_mod(LOM_SWITCH_ALWAYS_RUN) == nullptr && lom_native_switch(LOM_SWITCH_SKIP_MOVIES));
     lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 2);
     CHECK(s_money == 1010);
 
-    lom_native_mod_toggles_set(0, 1);
     lom_native_mod_toggles_set(1, 1);
+    CHECK(written_list("toggles") == "runner\nearner\nfixed\noff=runner\n");
+    lom_native_mod_toggles_set(0, 1);
+    CHECK(written_list("toggles") == "runner\nearner\nfixed\n");
     CHECK(lom_native_switch(LOM_SWITCH_ALWAYS_RUN) && std::strcmp(lom_native_switch_mod(LOM_SWITCH_ALWAYS_RUN), "runner") == 0);
     lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 3);
     CHECK(s_money == 1020);
 
     lom_native_mods_stop();
     CHECK(lom_native_mod_toggles_count() == 0);
+
+    CHECK(setenv("LOM_BUNDLED_MODS_DIR", (s_mods_root + "/toggles").c_str(), 1) == 0);
+    CHECK(load("toggles-kept") == 2 && lom_native_mod_toggles_count() == 1);
+    lom_native_mod_toggles_set(0, 0);
+    CHECK(written_list("toggles-kept") == "# Picked in the launcher\nfixed\nrunner\nseed=42\noff=runner\n");
+    lom_native_mod_toggles_set(0, 1);
+    CHECK(written_list("toggles-kept") == "# Picked in the launcher\nfixed\nrunner\nseed=42\n");
+    lom_native_mods_stop();
+
+    s_money = 1000;
+    CHECK(load("toggles-off") == 3 && lom_native_mod_toggles_count() == 2);
+    CHECK(lom_native_mod_toggles_wanted(0) && !lom_native_mod_toggles_wanted(1));
+    CHECK(lom_native_switch(LOM_SWITCH_ALWAYS_RUN) && written_list("toggles-off") == "(unwritten)");
+    lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 1);
+    CHECK(s_money == 1000);
+    lom_native_mod_toggles_set(1, 1);
+    CHECK(written_list("toggles-off") == "runner\nearner\nfixed\n");
+    lom_native_mods_stop();
+    CHECK(unsetenv("LOM_BUNDLED_MODS_DIR") == 0);
     return 0;
 }
 
@@ -848,7 +947,11 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    KeepWrites files(lom::mods::mod_files_provider());
+    s_files = &files;
+    lom::mods::use_mod_files_provider(&files);
     const int result = found->second();
+    lom::mods::use_mod_files_provider(nullptr);
 
     if (result == 0)
     {

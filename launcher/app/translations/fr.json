@@ -185,6 +185,8 @@
   "mod_in_game_toggle": "Tant qu'il est activé, vous pouvez aussi le désactiver et le réactiver dans le menu du jeu (F1), sous Mods.",
   "mod_row_clash": "(ne peut pas être activé avec un autre mod)",
   "mod_row_unmet": "(ne fonctionnera pas)",
+  "mod_row_off_in_game": "(désactivé dans le menu du jeu)",
+  "mod_off_in_game": "Il est désactivé dans le menu du jeu (F1), sous Mods, il ne fait donc rien pour l'instant. Réactivez-le là-bas.",
   "mod_clashes": "Il ne peut pas être activé avec %1. Désactivez l'un des deux ; Jouer attend que vous le fassiez.",
   "mod_unmet": "Il ne fonctionnera pas : %1.",
   "mod_warning": "Remarque : %1.",

@@ -84,6 +84,12 @@ class ModFilesProviderFake : public lom::mods::ModFilesProvider
         return true;
     }
 
+    bool write(const std::filesystem::path& path, const std::string& bytes) override
+    {
+        files_[path.lexically_normal().generic_string()] = bytes;
+        return true;
+    }
+
   private:
     std::map<std::string, std::string> files_;
 };

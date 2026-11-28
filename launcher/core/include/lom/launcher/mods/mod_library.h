@@ -18,6 +18,7 @@ struct ModEntry {
     std::string author;
     std::string description;
     bool enabled = false;
+    bool off_in_game = false;
     bool bundled = false;
     bool changes_gameplay = false;
     std::vector<std::string> switches;
@@ -93,7 +94,10 @@ class ModLibrary {
 
     /**
      * @brief Write mods.ini: the enabled mods' ids, in the entries' order,
-     *        and the seed for new games, as a "seed=" line.
+     *        an "off=" line for each of them the player has turned off in the
+     *        game's menu (dropped for a mod turned off here, so it comes back
+     *        on when it's turned on again), and the seed for new games, as a
+     *        "seed=" line.
      * @param entries The mods, in order.
      * @param seed The seed new games start with, or nothing for a new one
      *        for each new game.

@@ -185,6 +185,8 @@
   "mod_in_game_toggle": "Solange er an ist, kannst du ihn auch im Spielmenü (F1) unter Mods aus- und einschalten.",
   "mod_row_clash": "(kann nicht mit einem anderen Mod an sein)",
   "mod_row_unmet": "(läuft nicht)",
+  "mod_row_off_in_game": "(im Spielmenü aus)",
+  "mod_off_in_game": "Er ist im Spielmenü (F1) unter Mods ausgeschaltet und tut deshalb gerade nichts. Schalte ihn dort wieder ein.",
   "mod_clashes": "Er kann nicht zusammen mit %1 an sein. Schalte einen davon aus; Spielen wartet, bis du das tust.",
   "mod_unmet": "Er läuft nicht: %1.",
   "mod_warning": "Hinweis: %1.",

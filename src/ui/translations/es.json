@@ -32,7 +32,7 @@
   "no_gamepad": "ningún mando conectado",
   "pause_unfocused_label": "Pausar sin foco",
   "pause_unfocused_help": "Pausa el juego y el sonido cuando cambias a otra ventana. Sigue cuando vuelves.",
-  "mod_toggle_note": "Si lo desactivas aquí, vuelve a estar activo la próxima vez que juegues. La ventana Mods del lanzador decide qué mods se cargan.",
+  "mod_toggle_note": "Si lo desactivas aquí, sigue desactivado hasta que vuelvas a activarlo aquí. La ventana Mods del lanzador decide qué mods aparecen en esta página.",
   "mods_empty_label": "No hay mods para activar y desactivar aquí",
   "mods_empty_help": "Los mods que se pueden activar y desactivar mientras juegas aparecen aquí cuando están activos en la ventana Mods del lanzador.",
   "seed_label": "Semilla: %s",

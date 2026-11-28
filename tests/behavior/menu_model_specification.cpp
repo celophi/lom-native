@@ -591,7 +591,7 @@ static void mods_page_switches_each_mod_that_asked()
     game.mods_on = {true, true};
     menu.point(MenuCategory::Mods, 0);
     CHECK(menu.rows().size() == 2 && menu.rows()[0].label == "Skip movies" && menu.rows()[0].on && menu.rows()[0].mod_toggle == 0);
-    CHECK(menu.rows()[0].description.rfind("Skips every movie. Turned off here", 0) == 0);
+    CHECK(menu.rows()[0].description.rfind("Skips every movie. Turned off here, it stays off", 0) == 0);
     CHECK(menu.rows()[1].description.rfind("Turned off here", 0) == 0);
     press(menu, MenuInput::Select);
     CHECK(!game.mods_on[0] && game.mods_on[1] && !menu.rows()[0].on);

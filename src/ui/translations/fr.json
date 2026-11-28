@@ -32,7 +32,7 @@
   "no_gamepad": "aucune manette connectée",
   "pause_unfocused_label": "Pause hors de la fenêtre",
   "pause_unfocused_help": "Met le jeu et le son en pause quand vous passez à une autre fenêtre. Reprend à votre retour.",
-  "mod_toggle_note": "Désactivé ici, il est de nouveau actif la prochaine fois que vous jouez. La fenêtre Mods du lanceur décide quels mods sont chargés.",
+  "mod_toggle_note": "Désactivé ici, il reste désactivé jusqu'à ce que vous le réactiviez ici. La fenêtre Mods du lanceur décide quels mods figurent sur cette page.",
   "mods_empty_label": "Aucun mod à activer ou désactiver ici",
   "mods_empty_help": "Les mods qu'on peut activer et désactiver en jouant apparaissent ici une fois activés dans la fenêtre Mods du lanceur.",
   "seed_label": "Graine : %s",

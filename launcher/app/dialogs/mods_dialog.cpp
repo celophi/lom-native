@@ -62,6 +62,10 @@ QString row_text(const ModEntry& entry) {
         return text + QStringLiteral("  ") + QString(ui_text::mod_row_unmet);
     }
 
+    if (entry.off_in_game) {
+        return text + QStringLiteral("  ") + QString(ui_text::mod_row_off_in_game);
+    }
+
     return text;
 }
 
@@ -299,6 +303,10 @@ void ModsDialog::show_details() {
 
     if (entry.manifest && entry.manifest->in_game_toggle) {
         lines.append(QString(ui_text::mod_in_game_toggle).toHtmlEscaped());
+    }
+
+    if (entry.off_in_game) {
+        lines.append(QStringLiteral("<b>%1</b>").arg(QString(ui_text::mod_off_in_game).toHtmlEscaped()));
     }
 
     if (!entry.switches.empty()) {

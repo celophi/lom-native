@@ -301,6 +301,8 @@ LOM_UI_TEXT(mod_overrides, "It overrides %1, higher in the list.");
 LOM_UI_TEXT(mod_in_game_toggle, "While it's on, you can also turn it off and on in the game's menu (F1), under Mods.");
 LOM_UI_TEXT(mod_row_clash, "(can't be on with another mod)");
 LOM_UI_TEXT(mod_row_unmet, "(won't run)");
+LOM_UI_TEXT(mod_row_off_in_game, "(off in the game's menu)");
+LOM_UI_TEXT(mod_off_in_game, "It's turned off in the game's menu (F1), under Mods, so it does nothing for now. Turn it back on there.");
 LOM_UI_TEXT(mod_clashes, "It can't be on with %1. Turn one of them off; Play waits until you do.");
 LOM_UI_TEXT(mod_unmet, "It won't run: %1.");
 LOM_UI_TEXT(mod_warning, "Note: %1.");

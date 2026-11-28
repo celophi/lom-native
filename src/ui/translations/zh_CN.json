@@ -32,7 +32,7 @@
   "no_gamepad": "未连接手柄",
   "pause_unfocused_label": "失去焦点时暂停",
   "pause_unfocused_help": "切换到其他窗口时暂停游戏和声音。回来时继续。",
-  "mod_toggle_note": "在这里关闭后，下次游玩时会重新开启。加载哪些模组由启动器的“模组”窗口决定。",
+  "mod_toggle_note": "在这里关闭后，会一直保持关闭，直到你在这里重新开启。这一页显示哪些模组由启动器的“模组”窗口决定。",
   "mods_empty_label": "这里没有可开关的模组",
   "mods_empty_help": "可以在游玩时开关的模组，在启动器的“模组”窗口中开启后会显示在这里。",
   "seed_label": "种子：%s",

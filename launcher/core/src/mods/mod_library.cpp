@@ -84,6 +84,16 @@ class LauncherModFiles : public mods::ModFilesProvider {
 
         return !code;
     }
+
+    /**
+     * @brief Write a file in the mods folder whole, the way the launcher writes its own files.
+     * @param path The file.
+     * @param bytes What goes in it.
+     * @return True when it was written.
+     */
+    bool write(const std::filesystem::path& path, const std::string& bytes) override {
+        return AtomicFile::write(path, bytes, nullptr);
+    }
 };
 
 LauncherModFiles launcher_mod_files;
@@ -96,6 +106,7 @@ namespace {
 constexpr char list_comment = '#';
 constexpr char whitespace[] = " \t\r";
 constexpr char seed_key[] = "seed=";
+constexpr char off_key[] = "off=";
 
 /**
  * @brief Read mods.ini's lines the way the game does: each without the
@@ -138,6 +149,23 @@ std::vector<std::string> read_enabled(const std::filesystem::path& path) {
     for (const std::string& id : list_lines(path)) {
         if (id.find('=') == std::string::npos && std::find(ids.begin(), ids.end(), id) == ids.end()) {
             ids.push_back(id);
+        }
+    }
+
+    return ids;
+}
+
+/**
+ * @brief Read the mods mods.ini says the player turned off in the game's menu, its "off=" lines.
+ * @param path mods.ini.
+ * @return Their ids.
+ */
+std::vector<std::string> read_off(const std::filesystem::path& path) {
+    std::vector<std::string> ids;
+
+    for (const std::string& line : list_lines(path)) {
+        if (line.compare(0, sizeof(off_key) - 1, off_key) == 0) {
+            ids.push_back(line.substr(sizeof(off_key) - 1));
         }
     }
 
@@ -224,6 +252,7 @@ const std::filesystem::path& ModLibrary::folder() const {
 
 std::vector<ModEntry> ModLibrary::scan() const {
     const std::vector<std::string> enabled = read_enabled(folder_ / enabled_list_name);
+    const std::vector<std::string> off = read_off(folder_ / enabled_list_name);
     const std::vector<std::string> own = mod_folders(folder_);
     std::vector<std::string> present = own;
 
@@ -240,6 +269,7 @@ std::vector<ModEntry> ModLibrary::scan() const {
         const bool example = !has(own, id);
         entries.push_back(describe((example ? bundled_ : folder_) / id, on, game_));
         entries.back().bundled = example;
+        entries.back().off_in_game = on && has(off, id);
     };
 
     for (const std::string& id : enabled) {
@@ -333,11 +363,19 @@ bool ModLibrary::save(const std::vector<ModEntry>& entries, std::string& error) 
 }
 
 bool ModLibrary::save(const std::vector<ModEntry>& entries, std::optional<std::uint32_t> seed, std::string& error) const {
+    const std::vector<std::string> enabled = read_enabled(folder_ / enabled_list_name);
+    const std::vector<std::string> off = read_off(folder_ / enabled_list_name);
     std::string text;
 
     for (const ModEntry& entry : entries) {
         if (entry.enabled) {
             text += entry.id + "\n";
+        }
+    }
+
+    for (const ModEntry& entry : entries) {
+        if (entry.enabled && has(enabled, entry.id) && has(off, entry.id)) {
+            text += off_key + entry.id + "\n";
         }
     }
 
