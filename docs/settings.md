@@ -1,6 +1,8 @@
 # Settings
 
 F1 or the controller's Guide button opens the port's settings while you play.
+On a controller they take the game's buttons: Cross chooses and Circle goes back,
+and the other way round with the Japanese game, as it does.
 Out of the box it's the PS1 game, apart from the Remaster if you have it
 (below), which starts all on. Everything else here is off until you turn it on.
 

@@ -16,6 +16,13 @@ extern "C"
      * isn't one. For bug reports. */
     const char* lom_native_menu_settings_path(void);
 
+    /** Have the menu choose with Circle and go back with Cross, as the
+     * Japanese game does, or the other way around. Cross chooses by default. */
+    void lom_native_menu_set_circle_confirms(bool circle);
+
+    /** Whether the menu chooses with Circle (lom_native_menu_set_circle_confirms). */
+    bool lom_native_menu_circle_confirms(void);
+
     /** The GPU device lom_native_menu_init() was given, or null before that.
      * For bug reports. */
     SDL_GPUDevice* lom_native_menu_gpu_device(void);

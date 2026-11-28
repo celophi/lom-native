@@ -6,6 +6,7 @@
 #include "lom_native_mod_toggles.h"
 #include "lom_native_controls.h"
 #include "lom_native_display.h"
+#include "lom_native_menu.h"
 #include "lom_native_host_audio.h"
 #include "lom_native_remaster.h"
 #include "lom_native_widescreen.h"
@@ -268,6 +269,11 @@ void GameBackend::restore_bindings(int port)
 std::string GameBackend::binding_message() const
 {
     return menu_runtime().controls().message();
+}
+
+bool GameBackend::circle_confirms() const
+{
+    return lom_native_menu_circle_confirms();
 }
 
 std::string GameBackend::gamepad_name(int port) const

@@ -300,6 +300,21 @@ extern "C" void lom_native_menu_enable(const char* path)
     lom::settings::settings().enable(path);
 }
 
+namespace
+{
+bool circle_confirms_setting;
+}
+
+extern "C" void lom_native_menu_set_circle_confirms(bool circle)
+{
+    circle_confirms_setting = circle;
+}
+
+extern "C" bool lom_native_menu_circle_confirms()
+{
+    return circle_confirms_setting;
+}
+
 extern "C" const char* lom_native_menu_settings_path()
 {
     const std::string& path = lom::settings::settings().store().path();

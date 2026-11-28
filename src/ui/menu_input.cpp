@@ -36,10 +36,30 @@ struct PadInput
 };
 
 constexpr PadInput menu_pad_buttons[] = {
-    {SDL_GAMEPAD_BUTTON_DPAD_UP, MenuInput::Up, true},     {SDL_GAMEPAD_BUTTON_DPAD_DOWN, MenuInput::Down, true},
-    {SDL_GAMEPAD_BUTTON_DPAD_LEFT, MenuInput::Left, true}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, MenuInput::Right, true},
-    {SDL_GAMEPAD_BUTTON_SOUTH, MenuInput::Select, false},  {SDL_GAMEPAD_BUTTON_EAST, MenuInput::Back, false},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, MenuInput::Up, true},
+    {SDL_GAMEPAD_BUTTON_DPAD_DOWN, MenuInput::Down, true},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT, MenuInput::Left, true},
+    {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, MenuInput::Right, true},
 };
+}
+
+/**
+ * @brief The controller button that chooses in the menu: the one the game confirms with, Circle (the right face
+ *        button) in the Japanese game and Cross (the bottom one) in the North American.
+ * @return The button.
+ */
+SDL_GamepadButton Menu::confirm_button() const
+{
+    return backend_.circle_confirms() ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH;
+}
+
+/**
+ * @brief The controller button that goes back in the menu: the one the game cancels with, the other of the two.
+ * @return The button.
+ */
+SDL_GamepadButton Menu::back_button() const
+{
+    return backend_.circle_confirms() ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST;
 }
 
 bool Menu::handle_event(const SDL_Event& event)
@@ -190,6 +210,12 @@ void Menu::translate(const SDL_Event& event)
 
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         last_pad_ = event.gbutton.which;
+
+        if (event.gbutton.button == confirm_button() || event.gbutton.button == back_button())
+        {
+            press(event.gbutton.button == confirm_button() ? MenuInput::Select : MenuInput::Back, MenuDevice::Gamepad);
+            break;
+        }
 
         for (const PadInput& pad : menu_pad_buttons)
         {

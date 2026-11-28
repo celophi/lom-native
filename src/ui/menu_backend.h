@@ -89,6 +89,13 @@ class GameBackend final : public MenuBackend
     std::string binding_message() const override;
 
     std::string gamepad_name(int port) const override;
+
+    /**
+     * @brief Whether the game confirms with Circle and cancels with Cross, as
+     *        the Japanese one does.
+     * @return True for the Japanese game.
+     */
+    bool circle_confirms() const;
 };
 
 }

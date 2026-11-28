@@ -63,6 +63,7 @@ int main(int argc, char** argv)
     }
 
     lom_native_menu_enable(portable ? preferences : NULL);
+    lom_native_menu_set_circle_confirms(lom_native_game_circle_confirms() != 0);
     settings_path = lom_native_menu_settings_path();
 #endif
     disc_root = argc == maximum_argument_count ? argv[1] : NULL;
