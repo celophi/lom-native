@@ -97,7 +97,7 @@ function(lom_add_test)
 endfunction()
 
 function(lom_add_specifications)
-    cmake_parse_arguments(S "" "NAME;TIER;SOURCE;TARGET" "LABELS" ${ARGN})
+    cmake_parse_arguments(S "GPU" "NAME;TIER;SOURCE;TARGET" "LABELS" ${ARGN})
     if(NOT TARGET ${S_TARGET})
         return()
     endif()
@@ -106,7 +106,11 @@ function(lom_add_specifications)
     file(STRINGS "${source}" specifications REGEX "^SPECIFICATION\\(")
     list(LENGTH specifications count)
     foreach(number RANGE 1 ${count})
-        lom_add_test(NAME ${S_NAME}-${number} TIER ${S_TIER} NO_HEADLESS TIMEOUT 60 LABELS ${S_LABELS} COMMAND ${S_TARGET} ${number})
+        if(S_GPU)
+            lom_add_test(NAME ${S_NAME}-${number} TIER ${S_TIER} GPU TIMEOUT 60 LABELS ${S_LABELS} COMMAND ${S_TARGET} ${number})
+        else()
+            lom_add_test(NAME ${S_NAME}-${number} TIER ${S_TIER} NO_HEADLESS TIMEOUT 60 LABELS ${S_LABELS} COMMAND ${S_TARGET} ${number})
+        endif()
     endforeach()
 endfunction()
 
@@ -156,13 +160,17 @@ lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND 
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
 foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
-        title_backdrop title_menu character_select_wall character_select_picture character_select_words
+        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")
     lom_add_specifications(NAME remaster-${name} TIER 0 LABELS remaster TARGET lom-remaster-${name}-specification
         SOURCE tests/behavior/remaster/${specification}_specification.c)
 endforeach()
+lom_add_specifications(NAME remaster-screen-transition TIER 0 GPU LABELS remaster TARGET lom-remaster-screen-transition-specification
+    SOURCE tests/behavior/remaster/screen_transition_specification.c)
+lom_add_specifications(NAME remaster-title-menu-jp TIER 0 LABELS remaster TARGET lom-remaster-title-menu-jp-specification
+    SOURCE tests/behavior/remaster/title_menu_specification.c)
 lom_add_test(NAME remaster-movies TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-movies-integration)
 foreach(case IN ITEMS size newest count)
     lom_add_test(NAME session-prune-${case} TIER 0 NO_HEADLESS LABELS platform session

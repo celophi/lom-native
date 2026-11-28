@@ -346,6 +346,7 @@ void ModsDialog::toggled(QListWidgetItem* item) {
     }
 
     entries_[row].enabled = item->checkState() == Qt::Checked;
+    entries_[row].off_in_game = entries_[row].off_in_game && entries_[row].enabled;
     save();
     fill_list(row);
 }

@@ -22,6 +22,7 @@
 #define SPRITE_CODE 0x64
 #define WEAPONS 11
 #define CAPTION_COLOUR 0xFFFFFF
+#define JAPANESE_CAPTION_COLOUR 0x684830
 #define NAME_COLOUR 0xF8F8F8
 
 static RemasterFilesProviderFake s_files_fake;
@@ -110,6 +111,9 @@ static void when_the_picker_writes_its_words(void)
     }
 
     the_remaster_has_words(DATA "text/DE_DE.psb.m", "XYZQ", "Q", s_english_names, WEAPONS);
+    the_remaster_has_words(DATA "text/JA_JP.psb.m", "XY", "XYZ", s_english_names, WEAPONS);
+    unsigned char* japanese_font = remaster_psb_font_file("X\0Y\0Z\0", 45, &size);
+    remaster_files_provider_fake_add(&s_files_fake, DATA "system/font/font_jp.psb.m", japanese_font, size);
     snprintf(text, sizeof(text), "%d", s_text);
     setenv(LOM_ENV_REMASTER_ROOT, REMASTER_FOLDER, 1);
     setenv(LOM_ENV_REMASTER_UI, "1", 1);
@@ -163,6 +167,20 @@ SPECIFICATION(writes_in_the_text_language, "Character select words should be in 
 
     CHECK(s_renderer_fake.quad_count == 1);
     CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){140, 21, 181, 21, 140, 33, 181, 33}, sizeof(int[8])) == 0);
+}
+
+/**
+ * @brief Given the Remaster's text in Japanese; when the picker writes its caption; then it's written in the brown of
+ *        the Remaster's own Japanese captions, in its Japanese font.
+ */
+SPECIFICATION(writes_japanese_in_its_own_brown, "Character select words should write the Japanese caption in the brown of the Remaster's own")
+{
+    s_text = LOM_REMASTER_TEXT_JAPANESE;
+
+    when_the_picker_writes_its_words();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+    CHECK(s_renderer_fake.quads[0].colour == hd_renderer_fake_written(JAPANESE_CAPTION_COLOUR));
 }
 
 /**
