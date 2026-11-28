@@ -74,6 +74,7 @@ With it, F1's Remaster page has a switch for all of it, **Use the Remaster**, an
 
 - **Backgrounds**. The Remaster's repainted backgrounds, from the next room you enter. Set Internal resolution to 4x to see all of their detail.
 - **Faces**. The repainted faces in conversations.
+- **Dialog boxes**. The windows people's words and the game's messages come up in, as the Remaster's boxes and lettering, with its arrow for reading on. Lines wrap to the Remaster's letter widths. A line with a symbol the Remaster's font hasn't got keeps the PS1's lettering, and so does the Japanese disc for now.
 - **Encyclopedia**. The encyclopedia's repainted pictures.
 - **Title screen**. The title screen's background and logo, wide with Widescreen on, and its menu, cursor and copyright line.
 - **Character select**. Picking your hero and starting weapon for a new game on the Remaster's screen: its wall, with the two heroes painted in the doors and its light on the one you pick, its banner, and its window and arrows for the weapon list. The captions and the weapons' names are the Remaster's words in its lettering, in the language of the game's text (with the Japanese disc and no Remaster text, its Japanese). The heroes walking at the bottom, the weapon icons and the cursor stay the PS1's. With Widescreen on it's wide, and each hero's weapons slide in from the side, as the Remaster's do.

@@ -318,6 +318,41 @@ extern "C"
      */
     int lom_remaster_hero_select_shift(int entry, int slide, int margin);
 
+    /**
+     * @brief One row of the Remaster's dialog box cut to cover a window's frame
+     *        (remaster_screens.c): its corners at 4.5 times, its edges and
+     *        middle stretched between them, the corners smaller when the frame
+     *        is too small for them.
+     * @param x The frame's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param hd_w The box's width, in its own pixels.
+     * @param hd_h Its height.
+     * @param row 0 for the top, 1 the middle, 2 the bottom.
+     * @param parts Set to the row's parts, left to right: the box's file and
+     *        label, the part of it and the four points it covers.
+     * @return How many parts, 0 when the row has no height.
+     */
+    int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, int row, LomRemasterPart parts[3]);
+
+    /**
+     * @brief Nonzero when FIELD's text windows are drawn as the Remaster's
+     *        dialog boxes (remaster_screens.c): Dialog boxes is on and the
+     *        box and its page arrow can be drawn.
+     */
+    int lom_remaster_dialog_ready(void);
+
+    /**
+     * @brief How far a letter moves the next along in one of the Remaster's
+     *        fonts, or in its own Latin one when that font hasn't got it
+     *        (remaster_ui.c).
+     * @param file The font's file.
+     * @param c The letter, a Unicode code point.
+     * @return Its width, in the fonts' pixels, or 0 when neither has it.
+     */
+    int lom_remaster_font_width(const char* file, uint32_t c);
+
     typedef struct
     {
         char file[64];

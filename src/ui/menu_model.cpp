@@ -113,6 +113,9 @@ LOM_MENU_TEXT(hd_backgrounds_help, "Draws towns and dungeons with the Remaster's
                                    "A few rooms also have the Remaster's small changes to where you can walk.");
 LOM_MENU_TEXT(faces_label, "Faces");
 LOM_MENU_TEXT(faces_help, "The faces in conversations, repainted.");
+LOM_MENU_TEXT(dialog_label, "Dialog boxes");
+LOM_MENU_TEXT(dialog_help, "The windows people's words and the game's messages come up in, as the Remaster's boxes and lettering, with its "
+                           "arrow for reading on.");
 LOM_MENU_TEXT(encyclopedia_label, "Encyclopedia");
 LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted.");
 LOM_MENU_TEXT(title_screen_label, "Title screen");
@@ -168,6 +171,7 @@ struct RemasterPart
 const RemasterPart remaster_parts[] = {
     {LOM_REMASTER_SWITCH_BACKGROUNDS, backgrounds_label, hd_backgrounds_help},
     {LOM_REMASTER_SWITCH_FACES, faces_label, faces_help},
+    {LOM_REMASTER_SWITCH_DIALOG, dialog_label, dialog_help},
     {LOM_REMASTER_SWITCH_ENCYCLOPEDIA, encyclopedia_label, encyclopedia_help},
     {LOM_REMASTER_SWITCH_TITLE, title_screen_label, title_screen_help},
     {LOM_REMASTER_SWITCH_HERO_SELECT, hero_select_label, hero_select_help},

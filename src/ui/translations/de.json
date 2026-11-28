@@ -133,6 +133,8 @@
   "backgrounds_label": "Hintergründe",
   "faces_label": "Gesichter",
   "faces_help": "Die Gesichter in Gesprächen, neu gemalt.",
+  "dialog_label": "Dialogfenster",
+  "dialog_help": "Die Fenster, in denen Gespräche und Meldungen des Spiels erscheinen, als Fenster des Remasters, mit seiner Schrift und seinem Pfeil zum Weiterlesen.",
   "encyclopedia_label": "Enzyklopädie",
   "encyclopedia_help": "Die Bilder der Enzyklopädie, neu gemalt.",
   "title_screen_label": "Titelbildschirm",

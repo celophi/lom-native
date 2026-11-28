@@ -10,6 +10,7 @@
 #include "../internal/field_animation.h"
 #include "common/glyph_format.h"
 #include "lom_native_text.h"
+#include "lom_native_draw.h"
 #include "common/gpu_packet.h"
 #include "main/audio/akao.h"
 #include "main/audio/akao_cmd.h"
@@ -90,6 +91,9 @@
 #define FIELD_TEXT_PORTRAIT_U ((FIELD_TEXT_PORTRAIT_VRAM_X - FIELD_TEXT_CACHE_VRAM_X) * FIELD_TEXT_PIXELS_PER_WORD)
 
 #define FIELD_TEXT_FRAME_EDGE 8
+#define FIELD_TEXT_SPRITE_WORDS 4
+#define FIELD_TEXT_QUAD_WORDS 9
+#define FIELD_TEXT_CODE(packet) ((u8*)(packet) + __builtin_offsetof(FieldTextPacket, sprite_words.rgbc))
 #define FIELD_TEXT_FRAME_TILE_WIDTH 64
 #define FIELD_TEXT_FRAME_TILE_HEIGHT 32
 #define FIELD_TEXT_SPRITE_SIZE(w, h) (((h) << 16) | (w))
@@ -266,6 +270,62 @@ static void field_text_close(FieldTextState* state, s32 animate);
 static void field_text_render_window(FieldTextState* state, u8** cursor, FieldOrderingTags* ot);
 static void field_text_queue_portrait_upload(FieldPortrait* image, u8** cursor, s32 slot, s32 mirror);
 static void field_text_restore_window(u16 slot, s32 placement_mode);
+
+/**
+ * @brief The window's slot, for the port to letter its text in another font.
+ * @param state The window.
+ * @return Its slot, or -1 for text the port leaves alone: the bold and plain styles' and field_text_build_sprites'.
+ */
+static inline s32 field_text_lettered_window(FieldTextState* state)
+{
+    if ((FIELD_TEXT_STYLE(state->flags.word) != 0) || (FIELD_TEXT_MODE(state->flags.word) == FIELD_TEXT_IMMEDIATE))
+    {
+        return -1;
+    }
+
+    return (s32)(state - FIELD_TEXT_WINDOWS);
+}
+
+/**
+ * @brief Which of the window's lines its cursor is on, from its top.
+ * @param state The window.
+ * @return The line.
+ */
+static inline s32 field_text_cursor_line(FieldTextState* state)
+{
+    if ((state->line_advance == 0) || (state->line_height == 0))
+    {
+        return 0;
+    }
+
+    return ((((s32)state->cursor_v - state->region_start_v) / state->line_height) * FIELD_TEXT_CACHE_WIDTH + state->cursor_u - state->region_start_u) /
+           state->line_advance;
+}
+
+/**
+ * @brief How far the letter going on at the window's cursor moves the next along, in the font the port letters the
+ *        window in.
+ * @param state The window.
+ * @param code The letter.
+ * @param width How far it moves along in the PS1's font.
+ * @return How far it moves along.
+ */
+static inline s32 field_text_advance(FieldTextState* state, s32 code, s32 width)
+{
+    return lom_draw_text_window_advance(field_text_lettered_window(state), field_text_cursor_line(state), state->width - state->remaining_width, code, width);
+}
+
+/**
+ * @brief How far a letter further along a word moves the next along, in the font the port letters the window in.
+ * @param state The window.
+ * @param code The letter.
+ * @param width How far it moves along in the PS1's font.
+ * @return How far it moves along.
+ */
+static inline s32 field_text_look_advance(FieldTextState* state, s32 code, s32 width)
+{
+    return lom_draw_text_window_advance(field_text_lettered_window(state), 0, -1, code, width);
+}
 
 #if defined(LOM_NATIVE_POINTERS)
 #define g_field_text_portrait_slots (*(s16*)&FIELD_WORKSPACE->portrait_slots)
@@ -721,7 +781,7 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
             if (state->pending_spaces != 0)
             {
                 code = ' ';
-                width = FIELD_TEXT_SPACE_WIDTH;
+                width = field_text_advance(state, ' ', FIELD_TEXT_SPACE_WIDTH);
                 advance = 0;
                 state->pending_spaces--;
             }
@@ -741,6 +801,8 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
                     {
                         width = FIELD_TEXT_WIDE_WIDTH;
                     }
+
+                    width = field_text_advance(state, code, width);
                 }
                 else if ((opcode < GLYPH_TEXT_FIRST_PRINTABLE) && (opcode != FIELD_TEXT_CMD_WIDE_CHARACTER))
                 {
@@ -895,7 +957,7 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
                         if (opcode == 0)
                         {
                             code = ' ';
-                            width = FIELD_TEXT_SPACE_WIDTH;
+                            width = field_text_advance(state, ' ', FIELD_TEXT_SPACE_WIDTH);
                             advance = 2;
                         }
 
@@ -949,6 +1011,8 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
                     {
                         width = FIELD_TEXT_GLYPH_WIDTHS[character];
                     }
+
+                    width = field_text_advance(state, character, width);
                 }
             }
 
@@ -1048,7 +1112,9 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
                             }
                             else
                             {
-                                look_width += lom_native_text_glyph_width(look_code) ? lom_native_text_glyph_width(look_code) : FIELD_TEXT_WIDE_WIDTH;
+                                look_width += field_text_look_advance(state, look_code,
+                                                                 lom_native_text_glyph_width(look_code) ? lom_native_text_glyph_width(look_code)
+                                                                                                        : FIELD_TEXT_WIDE_WIDTH);
                             }
                         }
                         else if ((opcode < GLYPH_TEXT_FIRST_PRINTABLE) && (opcode != FIELD_TEXT_CMD_WIDE_CHARACTER))
@@ -1158,15 +1224,15 @@ static void field_text_typeset(FieldTextState* state, s32 budget)
                                 }
                                 else if (look_code >= 0x100 && lom_native_text_glyph_width(look_code) != 0)
                                 {
-                                    look_width += lom_native_text_glyph_width(look_code);
+                                    look_width += field_text_look_advance(state, look_code, lom_native_text_glyph_width(look_code));
                                 }
                                 else if (look_code >= FIELD_TEXT_WIDE_SPACE)
                                 {
-                                    look_width += FIELD_TEXT_DOUBLE_BYTE_WIDTH;
+                                    look_width += field_text_look_advance(state, look_code, FIELD_TEXT_DOUBLE_BYTE_WIDTH);
                                 }
                                 else
                                 {
-                                    look_width += FIELD_TEXT_GLYPH_WIDTHS[look_code];
+                                    look_width += field_text_look_advance(state, look_code, FIELD_TEXT_GLYPH_WIDTHS[look_code]);
                                 }
                             }
                         }
@@ -1322,6 +1388,7 @@ static void field_text_blit_glyph(FieldTextState* state, s32 code, u16 width)
     rows = state->line_height;
     i = rows;
     line_x = state->width - state->remaining_width;
+    lom_draw_text_window_glyph(field_text_lettered_window(state), field_text_cursor_line(state), line_x, code, state->text_color);
 
     while (--i != -1)
     {
@@ -1696,6 +1763,7 @@ static void field_text_clear_cache(FieldTextState* state)
     state->dirty_start_v = state->region_start_v;
     state->dirty_end_u = state->region_end_u;
     state->dirty_end_v = state->region_end_v;
+    lom_draw_text_window_clear((s32)(state - FIELD_TEXT_WINDOWS));
 }
 
 /**
@@ -2650,6 +2718,21 @@ static void field_text_build_transition_quad(FieldTextState* state, FieldTextQua
 }
 
 /**
+ * @brief The width of a text window's inside: its text, and its portrait when the portrait is inside it.
+ * @param state Text-window state.
+ * @return The width.
+ */
+static inline s32 field_text_content_width(FieldTextState* state)
+{
+    if ((state->portrait != NULL) && (FIELD_TEXT_PORTRAIT_SIDE(state->flags.word) < FIELD_TEXT_SIDE_OUTSIDE))
+    {
+        return state->width + FIELD_TEXT_PORTRAIT_MARGIN;
+    }
+
+    return state->width;
+}
+
+/**
  * @brief Center a portrait vertically and pack its screen Y coordinate.
  * @param y Top of the window.
  * @param h Height of the text area.
@@ -2688,6 +2771,10 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
     u32 sprite_color;
     s32 bottom_border_v;
     s32 top_border_v;
+    u8* frame_start;
+    u8* line_start;
+    s32 line_cut;
+    s32 line_area[4];
 
     sprite_color = FIELD_TEXT_SPRITE_COLOR;
     packet_cursor = *cursor;
@@ -2698,6 +2785,7 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
     prim->sprite_words.rgbc = text_system->draw_mode0;
     texture_u_origin = 0;
     uv_base = FIELD_TEXT_FRAME_V;
+    frame_start = packet_cursor;
 
     if (FIELD_TEXT_STYLE(state->flags.word) == 0)
     {
@@ -2833,6 +2921,8 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
         }
 
         texture_u_origin = 0;
+        lom_draw_text_window_frame(FIELD_TEXT_CODE(frame_start), FIELD_TEXT_SPRITE_WORDS, sizeof(SPRT), (s32)((packet_cursor - frame_start) / sizeof(SPRT)),
+                                   state->x, state->y, field_text_content_width(state) + 2 * FIELD_TEXT_FRAME_EDGE, state->height + 2 * FIELD_TEXT_FRAME_EDGE);
     }
 
     uv_base = FIELD_TEXT_CACHE_V;
@@ -2856,6 +2946,9 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
         }
 
         pixels_remaining = state->line_advance;
+        line_start = packet_cursor;
+        line_area[0] = (s16)(xy & 0xFFFF);
+        line_cut = (scroll_pixels != 0) ? (FIELD_TEXT_LINE_SPACING - scroll_pixels) : 0;
 
         while (pixels_remaining > 0)
         {
@@ -2914,6 +3007,16 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
                     pixels_remaining = 0;
                 }
             }
+        }
+
+        if (packet_cursor != line_start)
+        {
+            line_area[1] = y - line_cut;
+            line_area[2] = state->line_advance;
+            line_area[3] = state->line_height;
+            lom_draw_text_window_line(FIELD_TEXT_CODE(line_start), FIELD_TEXT_SPRITE_WORDS, sizeof(SPRT), (s32)((packet_cursor - line_start) / sizeof(SPRT)),
+                                      field_text_lettered_window(state), (state->height >> 4) - 1 - rows, text_system->text_clut, line_area,
+                                      state->line_advance, y);
         }
 
         if (scroll_pixels != 0)
@@ -3031,6 +3134,7 @@ static void field_text_build_window_packets(FieldTextState* state, u8** cursor, 
                 prim->sprite.u0 = FIELD_TEXT_PROMPT_U;
                 prim->sprite.v0 = FIELD_TEXT_FRAME_V + state->prompt_frame * 8;
                 prim->sprite_words.wh = FIELD_TEXT_SPRITE_SIZE(16, 8);
+                lom_draw_text_window_prompt(FIELD_TEXT_CODE(prim));
             }
         }
     }
@@ -3088,6 +3192,10 @@ static void field_text_build_transition_packets(FieldTextState* state, FieldText
     u32 texture_command;
     s32 remaining;
     s32 texture_v_origin;
+    u8* line_start;
+    FieldTextPacket* line_first;
+    FieldTextPacket* line_last;
+    s32 line_area[4];
 
     base_x = 0;
     base_y = 0;
@@ -3497,6 +3605,8 @@ static void field_text_build_transition_packets(FieldTextState* state, FieldText
         poly->quad_words.xy3 = bottom_vertices[1].word;
     }
 
+    lom_draw_text_window_frame(FIELD_TEXT_CODE(first), FIELD_TEXT_QUAD_WORDS, sizeof(POLY_FT4), (s32)((packet_cursor - first) / sizeof(POLY_FT4)), quad->x0,
+                               quad->y0, quad->x3 - quad->x0, quad->y3 - quad->y0);
     texture_u_origin = 0;
     texture_v_origin = FIELD_TEXT_CACHE_V;
     u = state->region_start_u;
@@ -3509,6 +3619,7 @@ static void field_text_build_transition_packets(FieldTextState* state, FieldText
     for (; remaining != -1; remaining--, vertex += 2)
     {
         pixels_remaining = state->line_advance;
+        line_start = packet_cursor;
 
         while (pixels_remaining > 0)
         {
@@ -3548,6 +3659,19 @@ static void field_text_build_transition_packets(FieldTextState* state, FieldText
                 poly->quad.u3 = edge;
                 poly->quad.u1 = edge;
             }
+        }
+
+        if (packet_cursor != line_start)
+        {
+            line_first = (FieldTextPacket*)line_start;
+            line_last = (FieldTextPacket*)(packet_cursor - sizeof(POLY_FT4));
+            line_area[0] = line_first->quad.x0;
+            line_area[1] = line_first->quad.y0;
+            line_area[2] = line_last->quad.x3 - line_first->quad.x0;
+            line_area[3] = line_last->quad.y3 - line_first->quad.y0;
+            lom_draw_text_window_line(FIELD_TEXT_CODE(line_start), FIELD_TEXT_QUAD_WORDS, sizeof(POLY_FT4),
+                                      (s32)((packet_cursor - line_start) / sizeof(POLY_FT4)), field_text_lettered_window(state),
+                                      (text_area_height >> 4) - 1 - remaining, text_system->text_clut, line_area, state->line_advance, line_area[1]);
         }
     }
 
@@ -3740,6 +3864,7 @@ static void field_text_scroll_cache(FieldTextState* state)
     state->dirty_end_u = state->region_end_u;
     state->dirty_end_v = state->region_end_v;
     state->remaining_width = state->width;
+    lom_draw_text_window_scroll((s32)(state - FIELD_TEXT_WINDOWS));
 }
 
 /**

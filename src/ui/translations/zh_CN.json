@@ -133,6 +133,8 @@
   "backgrounds_label": "背景",
   "faces_label": "头像",
   "faces_help": "对话中的头像，使用重新绘制的版本。",
+  "dialog_label": "对话框",
+  "dialog_help": "人物对话和游戏消息出现的窗口，换成重制版的对话框和字体，以及它继续阅读的箭头。",
   "encyclopedia_label": "百科",
   "encyclopedia_help": "百科的图片，使用重新绘制的版本。",
   "title_screen_label": "标题画面",

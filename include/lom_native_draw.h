@@ -219,6 +219,87 @@ extern "C"
     void lom_draw_title_menu(void* code, int part, int index, int selected);
 
     /**
+     * @brief Draw the frame of one of FIELD's text windows, which the game has
+     *        built from tiles of its window texture, so a renderer can draw it
+     *        from other art.
+     * @param code The frame's first primitive's code word.
+     * @param words How many words each primitive has from its code word on:
+     *              4 for the sprites of a window on screen, 9 for the warped
+     *              quads of one opening or closing.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the frame is.
+     * @param x The frame's left on the screen.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     */
+    void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw the prompt one of FIELD's text windows shows when there's
+     *        more to read, a sprite the game has built, so a renderer can draw
+     *        it from other art.
+     * @param code The sprite's code word.
+     */
+    void lom_draw_text_window_prompt(void* code);
+
+    /**
+     * @brief How far one of the letters in one of FIELD's text windows moves
+     *        the next along, so a renderer writing them in another font can
+     *        have the game wrap its lines to that font's widths.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines the letter goes on.
+     * @param x Where along it, or -1 when the game is only looking ahead.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param width How far it moves along in the PS1's font.
+     * @return How far it moves along.
+     */
+    int lom_draw_text_window_advance(int window, int line, int x, int code, int width);
+
+    /**
+     * @brief Note a letter one of FIELD's text windows has just typed into its
+     *        line, so a renderer can write it in another font.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines, from its top.
+     * @param x How far along the line it is.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param colour Its colour, FIELD_TEXT_COLOR_*.
+     */
+    void lom_draw_text_window_glyph(int window, int line, int x, int code, int colour);
+
+    /**
+     * @brief Note one of FIELD's text windows has rubbed out all its lines.
+     * @param window The window's slot.
+     */
+    void lom_draw_text_window_clear(int window);
+
+    /**
+     * @brief Note one of FIELD's text windows has moved its lines up one,
+     *        rubbing out its last.
+     * @param window The window's slot.
+     */
+    void lom_draw_text_window_scroll(int window);
+
+    /**
+     * @brief Draw a line of one of FIELD's text windows, primitives the game
+     *        has built to draw it from the PS1's lettering, so a renderer can
+     *        write it in another font.
+     * @param code The line's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the line is.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines, from its top.
+     * @param clut The text's palette, as a primitive has it.
+     * @param area Where the line's lettering goes on the screen, as its left,
+     *        top, width and height: @p span of the line's pixels across and
+     *        FIELD_TEXT_LINE_HEIGHT down.
+     * @param span How many of the line's pixels @p area is across.
+     * @param clip_top Nothing above this is drawn, for a line scrolling out.
+     */
+    void lom_draw_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top);
+
+    /**
      * @brief How far to slide one of the new game's hero picker's parts across,
      *        so a renderer laying it out for a wide frame can move it.
      * @param entry LOM_HERO_SELECT_*.

@@ -133,6 +133,8 @@
   "backgrounds_label": "背景",
   "faces_label": "顔",
   "faces_help": "会話の顔を、描き直されたものにします。",
+  "dialog_label": "会話ウインドウ",
+  "dialog_help": "人物のセリフやゲームのメッセージが出るウインドウを、リマスター版のものにします。文字と続きを読む矢印もリマスター版です。",
   "encyclopedia_label": "事典",
   "encyclopedia_help": "事典の絵を、描き直されたものにします。",
   "title_screen_label": "タイトル画面",

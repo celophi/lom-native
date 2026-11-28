@@ -74,6 +74,41 @@ void lom_draw_title_menu(void* code, int part, int index, int selected)
     lom_remaster_title_menu(code, part, index, selected);
 }
 
+void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h)
+{
+    lom_remaster_text_window_frame(code, words, stride, count, x, y, w, h);
+}
+
+void lom_draw_text_window_prompt(void* code)
+{
+    lom_remaster_text_window_prompt(code);
+}
+
+int lom_draw_text_window_advance(int window, int line, int x, int code, int width)
+{
+    return lom_remaster_text_window_advance(window, line, x, code, width);
+}
+
+void lom_draw_text_window_glyph(int window, int line, int x, int code, int colour)
+{
+    lom_remaster_text_window_glyph(window, line, x, code, colour);
+}
+
+void lom_draw_text_window_clear(int window)
+{
+    lom_remaster_text_window_clear(window);
+}
+
+void lom_draw_text_window_scroll(int window)
+{
+    lom_remaster_text_window_scroll(window);
+}
+
+void lom_draw_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top)
+{
+    lom_remaster_text_window_line(code, words, stride, count, window, line, clut, area, span, clip_top);
+}
+
 int lom_draw_hero_select_slide(int entry, int slide)
 {
     return lom_remaster_hero_select_slide(entry, slide);

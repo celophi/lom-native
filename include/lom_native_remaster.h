@@ -55,6 +55,7 @@ extern "C"
         LOM_REMASTER_SWITCH_MENU,
         LOM_REMASTER_SWITCH_SAVES,
         LOM_REMASTER_SWITCH_HERO_SELECT,
+        LOM_REMASTER_SWITCH_DIALOG,
         LOM_REMASTER_SWITCH_COUNT
     };
 
@@ -462,6 +463,86 @@ extern "C"
 
     /** @brief Nonzero when the title's backdrop is the Remaster's, which is painted wide enough for a wide frame. */
     int lom_remaster_title_wide(void);
+
+    /**
+     * @brief Draw the Remaster's dialog box over the frame of one of FIELD's
+     *        text windows (lom_draw_text_window_frame): its panel, cut into
+     *        corners, edges and middle and stretched to the frame.
+     * @param code The frame's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the frame is.
+     * @param x The frame's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     */
+    void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw the Remaster's page arrow over the prompt one of FIELD's
+     *        text windows shows when there's more to read
+     *        (lom_draw_text_window_prompt).
+     * @param code The prompt sprite's code word.
+     */
+    void lom_remaster_text_window_prompt(void* code);
+
+    /**
+     * @brief How far one of the letters in one of FIELD's text windows moves
+     *        the next along (lom_draw_text_window_advance): its width in the
+     *        Remaster's font, on the PS1's screen, when the window's lines are
+     *        written in it.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines the letter goes on.
+     * @param x Where along it, or -1 when it isn't going on yet.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param width Its width in the PS1's font.
+     * @return The width to use.
+     */
+    int lom_remaster_text_window_advance(int window, int line, int x, int code, int width);
+
+    /**
+     * @brief Keep a letter one of FIELD's text windows has typed
+     *        (lom_draw_text_window_glyph), for its line to be written in the
+     *        Remaster's font. Anything already at or past it on the line goes.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines.
+     * @param x How far along the line it is, in the PS1's pixels.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param colour Its colour, FIELD_TEXT_COLOR_*.
+     */
+    void lom_remaster_text_window_glyph(int window, int line, int x, int code, int colour);
+
+    /**
+     * @brief Forget the letters kept for one of FIELD's text windows
+     *        (lom_draw_text_window_clear).
+     * @param window The window's slot.
+     */
+    void lom_remaster_text_window_clear(int window);
+
+    /**
+     * @brief Move the letters kept for one of FIELD's text windows up a line,
+     *        as it scrolls (lom_draw_text_window_scroll).
+     * @param window The window's slot.
+     */
+    void lom_remaster_text_window_scroll(int window);
+
+    /**
+     * @brief Write one of FIELD's text windows' lines in the Remaster's font
+     *        over the primitives the game built for it
+     *        (lom_draw_text_window_line), in the colours of its palette.
+     * @param code The line's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines.
+     * @param clut The text's palette, as a primitive has it.
+     * @param area Where the line's lettering goes: left, top, width, height.
+     * @param span How many of the line's pixels @p area is across.
+     * @param clip_top Nothing above this is drawn.
+     */
+    void lom_remaster_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top);
 
     /**
      * @brief Nonzero when the new game's hero picker is the Remaster's, whose

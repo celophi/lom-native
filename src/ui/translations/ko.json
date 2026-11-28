@@ -133,6 +133,8 @@
   "backgrounds_label": "배경",
   "faces_label": "얼굴",
   "faces_help": "대화 속 얼굴을 새로 그린 그림으로 표시합니다.",
+  "dialog_label": "대화창",
+  "dialog_help": "인물의 대사와 게임 메시지가 나오는 창을 리마스터의 창으로 바꿉니다. 글자와 계속 읽기 화살표도 리마스터의 것입니다.",
   "encyclopedia_label": "백과사전",
   "encyclopedia_help": "백과사전 그림을 새로 그린 그림으로 표시합니다.",
   "title_screen_label": "타이틀 화면",

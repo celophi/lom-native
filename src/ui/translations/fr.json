@@ -133,6 +133,8 @@
   "backgrounds_label": "Décors",
   "faces_label": "Visages",
   "faces_help": "Les visages dans les dialogues, repeints.",
+  "dialog_label": "Boîtes de dialogue",
+  "dialog_help": "Les fenêtres où s'affichent les paroles des personnages et les messages du jeu, comme celles du Remaster, avec son écriture et sa flèche pour continuer.",
   "encyclopedia_label": "Encyclopédie",
   "encyclopedia_help": "Les images de l'encyclopédie, repeintes.",
   "title_screen_label": "Écran titre",

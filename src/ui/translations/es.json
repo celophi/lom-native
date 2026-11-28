@@ -133,6 +133,8 @@
   "backgrounds_label": "Fondos",
   "faces_label": "Caras",
   "faces_help": "Las caras de las conversaciones, repintadas.",
+  "dialog_label": "Cuadros de diálogo",
+  "dialog_help": "Las ventanas donde aparecen lo que dicen los personajes y los mensajes del juego, como las del Remaster, con su letra y su flecha para seguir leyendo.",
   "encyclopedia_label": "Enciclopedia",
   "encyclopedia_help": "Las imágenes de la enciclopedia, repintadas.",
   "title_screen_label": "Pantalla de título",

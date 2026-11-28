@@ -1683,3 +1683,132 @@ void lom_remaster_hero_select_strip(void* code, int entry, int x, int y)
         return;
     }
 }
+
+#define WINDOW_FILE "message_window.psb.m"
+#define WINDOW_PANEL "wide_3line"
+#define WINDOW_PROMPT "forwardpage_on"
+#define WINDOW_SLICE_HD 45
+#define WINDOW_SLICE 10
+#define WINDOW_ROWS 3
+#define WINDOW_PROMPT_H 8
+
+/**
+ * @brief Load the Remaster's dialog box art.
+ * @param w Set to the panel's width in its own pixels, or NULL.
+ * @param h Set to its height, or NULL.
+ * @return Nonzero when its switch is on and the panel and the page arrow can be drawn.
+ */
+static int window_art_ready(int* w, int* h)
+{
+    return enabled(LOM_REMASTER_SWITCH_DIALOG) && lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PANEL, w, h) &&
+           lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PROMPT, NULL, NULL);
+}
+
+int lom_remaster_dialog_ready(void)
+{
+    return window_art_ready(NULL, NULL);
+}
+
+int lom_remaster_window_slices(int x, int y, int w, int h, int hd_w, int hd_h, int row, LomRemasterPart parts[3])
+{
+    const int corner = WINDOW_SLICE < w / 2 ? (WINDOW_SLICE < h / 2 ? WINDOW_SLICE : h / 2) : (w / 2 < h / 2 ? w / 2 : h / 2);
+    const int hd_corner = corner * WINDOW_SLICE_HD / WINDOW_SLICE;
+    const int ys[4] = {y, y + corner, y + h - corner, y + h};
+    const int vs[4] = {0, hd_corner, hd_h - hd_corner, hd_h};
+    const int xs[4] = {x, x + corner, x + w - corner, x + w};
+    const int us[4] = {0, hd_corner, hd_w - hd_corner, hd_w};
+    int count = 0;
+
+    if (row < 0 || row >= WINDOW_ROWS || ys[row] >= ys[row + 1])
+    {
+        return 0;
+    }
+
+    for (int column = 0; column < 3; ++column)
+    {
+        if (xs[column] >= xs[column + 1])
+        {
+            continue;
+        }
+
+        LomRemasterPart* part = &parts[count++];
+        memset(part, 0, sizeof(*part));
+        snprintf(part->file, sizeof(part->file), "%s", WINDOW_FILE);
+        snprintf(part->label, sizeof(part->label), "%s", WINDOW_PANEL);
+        part->area[0] = us[column];
+        part->area[1] = vs[row];
+        part->area[2] = us[column + 1] - us[column];
+        part->area[3] = vs[row + 1] - vs[row];
+        set_rect_xy(part, xs[column], ys[row], xs[column + 1], ys[row + 1]);
+    }
+
+    return count;
+}
+
+/**
+ * @note The Remaster's boxes come in a few fixed sizes, where the PS1 sizes its
+ *       windows to their text, so one of its boxes is drawn at any size: its
+ *       corners as they are, at 4.5 times, and its edges and middle stretched
+ *       between them. Its grain runs across, so stretching it doesn't show. A
+ *       row of it goes over each of the frame's first three primitives, which
+ *       a frame always has, and the rest draw nothing. It's drawn as it is,
+ *       over what's there, as the Remaster's boxes are.
+ */
+void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h)
+{
+    int hd_w = 0, hd_h = 0;
+
+    if (!code || count <= 0 || w <= 0 || h <= 0 || !window_art_ready(&hd_w, &hd_h))
+    {
+        return;
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        LomRemasterPart parts[3];
+        const int placed = i < WINDOW_ROWS ? lom_remaster_window_slices(x, y, w, h, hd_w, hd_h, i, parts) : 0;
+        int first = -1, last = -1;
+
+        for (int part = 0; part < placed; ++part)
+        {
+            const int placement = lom_remaster_picture_place(parts[part].file, parts[part].label, parts[part].area, parts[part].xy, -1, last);
+
+            if (placement >= 0)
+            {
+                lom_remaster_picture_style(placement, 0x808080, 0);
+                last = placement;
+                first = first < 0 ? placement : first;
+            }
+        }
+
+        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, words, first);
+    }
+}
+
+/**
+ * @note The Remaster's page arrow is the PS1's prompt at 4.5 times, so it goes
+ *       where the PS1's is, on the middle of its height, over the bottom of the
+ *       box, lit as the Remaster shows it while there's more to read.
+ */
+void lom_remaster_text_window_prompt(void* code)
+{
+    int aw = 0, ah = 0;
+
+    if (!code || !window_art_ready(NULL, NULL) || !lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PROMPT, &aw, &ah))
+    {
+        return;
+    }
+
+    uint32_t* words = code;
+    const int w = (aw * 2 + 4) / 9, h = (ah * 2 + 4) / 9;
+    const int x = (int16_t)(words[1] & 0xFFFF), y = (int16_t)(words[1] >> 16) + (WINDOW_PROMPT_H - h) / 2;
+    const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
+    const int placement = lom_remaster_picture_place(WINDOW_FILE, WINDOW_PROMPT, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, 0x808080, 0);
+    }
+
+    lom_remaster_picture_command(words, SPRITE_WORDS, placement);
+}

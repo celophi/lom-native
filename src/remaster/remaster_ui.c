@@ -28,7 +28,9 @@
 #define LINE_BASELINE 42
 #define LINE_COLOURS 10
 #define LINE_COLOUR '\x01'
+#define LINE_MOVE '\x02'
 #define FONTS_OPEN 4
+#define WIDTHS_KEPT 0x250
 #define TEXT_FONT_LATIN "system/font/font_us.psb.m"
 #define FADE_LABEL "@fade"
 #define FADE_STEPS 32
@@ -446,6 +448,19 @@ static int find_glyph(const LomPsb* const fonts[], int count, const char* key, F
 }
 
 /**
+ * @brief Read a move along a line's label: LINE_MOVE, a number and ";".
+ * @param q The LINE_MOVE, moved past the move.
+ * @return How far from the line's start the next letter goes.
+ */
+static int line_move(const char** q)
+{
+    char* end = NULL;
+    const long to = strtol(*q + 1, &end, 10);
+    *q = end && *end == ';' ? end + 1 : end ? end : *q + 1;
+    return to > 0 && to < LAYER_SIZE ? (int)to : 0;
+}
+
+/**
  * @brief Draw a line of text in the Remaster's fonts as a picture, at the
  *        fonts' own size, which is the Remaster's at 1080 lines: each letter
  *        its width along, on the baseline, with a drop shadow, in colours that
@@ -454,7 +469,8 @@ static int find_glyph(const LomPsb* const fonts[], int count, const char* key, F
  *        Remaster's own (TEXT_FONT_LATIN).
  * @param label "%" then the colours, each fill and shadow as RRGGBBRRGGBB,
  *        then "|" and the text in UTF-8, in which LINE_COLOUR and a digit
- *        switches to that colour.
+ *        switches to that colour, and LINE_MOVE, a number and ";" moves the
+ *        next letter that many of the fonts' pixels from the line's start.
  * @param w Set to the picture's width.
  * @param h Set to its height, the fonts' line and the shadow's drop.
  * @return The pixels, with a margin, which the caller frees, or NULL when no
@@ -479,7 +495,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
 
     const char* text = p + 1;
     const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
-    int width = 0;
+    int width = 0, pen = 0;
 
     for (const char* q = text; *q;)
     {
@@ -490,6 +506,12 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
         if (*q == LINE_COLOUR)
         {
             q += q[1] ? 2 : 1;
+            continue;
+        }
+
+        if (*q == LINE_MOVE)
+        {
+            pen = line_move(&q);
             continue;
         }
 
@@ -506,7 +528,8 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
             return NULL;
         }
 
-        width += member_int(glyph.psb, glyph.letter, "width");
+        pen += member_int(glyph.psb, glyph.letter, "width");
+        width = pen > width ? pen : width;
         q += bytes;
     }
 
@@ -536,6 +559,12 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
                 const int next = q[1] ? q[1] - '0' : 0;
                 colour = next >= 0 && next < count ? next : 0;
                 q += q[1] ? 2 : 1;
+                continue;
+            }
+
+            if (*q == LINE_MOVE)
+            {
+                left = line_move(&q);
                 continue;
             }
 
@@ -1180,6 +1209,58 @@ void lom_remaster_picture_command(void* code, int words, int placement)
     {
         w[i] = 0;
     }
+}
+
+int lom_remaster_font_width(const char* file, uint32_t c)
+{
+    static char s_file[PATH_SIZE];
+    static short s_widths[WIDTHS_KEPT];
+    char key[8];
+    size_t at = 0;
+    FontGlyph glyph;
+
+    if (!file || c == 0)
+    {
+        return 0;
+    }
+
+    if (strcmp(s_file, file) != 0)
+    {
+        snprintf(s_file, sizeof(s_file), "%s", file);
+        memset(s_widths, 0, sizeof(s_widths));
+    }
+
+    if (c < WIDTHS_KEPT && s_widths[c])
+    {
+        return s_widths[c] > 0 ? s_widths[c] : 0;
+    }
+
+    if (c < 0x80)
+    {
+        key[at++] = (char)c;
+    }
+    else if (c < 0x800)
+    {
+        key[at++] = (char)(0xC0 | c >> 6);
+        key[at++] = (char)(0x80 | (c & 0x3F));
+    }
+    else
+    {
+        key[at++] = (char)(0xE0 | c >> 12);
+        key[at++] = (char)(0x80 | ((c >> 6) & 0x3F));
+        key[at++] = (char)(0x80 | (c & 0x3F));
+    }
+
+    key[at] = 0;
+    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
+    const int width = find_glyph(fonts, 2, key, &glyph) == 0 ? member_int(glyph.psb, glyph.letter, "width") : 0;
+
+    if (c < WIDTHS_KEPT)
+    {
+        s_widths[c] = (short)(width > 0 ? width : -1);
+    }
+
+    return width > 0 ? width : 0;
 }
 
 void lom_remaster_ui_initialize(void)
