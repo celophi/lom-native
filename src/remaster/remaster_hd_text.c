@@ -230,6 +230,37 @@ static void text_font(char* file, size_t room)
     }
 }
 
+int lom_remaster_line(int language, const char* utf8, unsigned fill, unsigned shadow, LomRemasterLine* line)
+{
+    const char* font = remaster_text_font(language);
+
+    if (!utf8 || !*utf8 || !line)
+    {
+        return -1;
+    }
+
+    if (font)
+    {
+        snprintf(line->file, sizeof(line->file), FONT_FILE, font);
+    }
+    else
+    {
+        snprintf(line->file, sizeof(line->file), "%s", FONT_LATIN);
+    }
+
+    const int length = snprintf(line->label, sizeof(line->label), "%%%06X%06X|%s", fill & 0xFFFFFF, shadow & 0xFFFFFF, utf8);
+
+    if (length <= 0 || (size_t)length >= sizeof(line->label) || !lom_remaster_picture_ready(line->file, line->label, &line->hd_w, &line->hd_h))
+    {
+        return -1;
+    }
+
+    line->w = (line->hd_w * PS1_W + HD_W / 2) / HD_W;
+    line->h = (line->hd_h * PS1_H + HD_H / 2) / HD_H;
+    line->ascent = (TEXT_ASCENT * PS1_H + HD_H / 2) / HD_H;
+    return line->w > 0 && line->h > 0 ? 0 : -1;
+}
+
 /**
  * @note The text goes through lom_native_text_item_name first, as the PS1's does, for the names a save keeps of its
  *       items. A line's picture is its text at the fonts' own size, so its width on

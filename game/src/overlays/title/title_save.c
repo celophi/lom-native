@@ -8,6 +8,11 @@
 #include "main/audio/akao.h"
 #include "lom_native_graphics.h"
 #include "lom_native_gpu_packets.h"
+#include "lom_native_draw.h"
+
+_Static_assert(SAVE_LAYOUT_ENTRY_COUNT == LOM_HERO_SELECT_ENTRY_COUNT, "the port numbers the picker's parts as TITLE does");
+_Static_assert(SAVE_LAYOUT_HERO1_NAMES == LOM_HERO_SELECT_HERO1_NAMES, "the port numbers the picker's parts as TITLE does");
+_Static_assert(SAVE_LAYOUT_BACKGROUND == LOM_HERO_SELECT_BACKGROUND, "the port numbers the picker's parts as TITLE does");
 
 #define SLOT_PANEL_WIDTH 160
 #define SLOT_SLIDE_FRAMES 8
@@ -467,6 +472,9 @@ static inline u32 get_save_layout_base_tpage(SaveLayoutTex* tex, u32 flags)
  * @param cursor Next free byte in the primitive buffer.
  * @param ot OT entry to link the primitives into.
  * @return Pointer just past the last primitive.
+ * @note The port asks lom_draw_hero_select_slide how far each entry slides, and
+ *       hands each strip sprite to lom_draw_hero_select_strip, for the
+ *       Remaster's art and its layout in a wide frame.
  */
 void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
 {
@@ -495,12 +503,15 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
     s32 y;
     s32 chunk;
     SPRT* sprt;
+    s32 slide_x;
+    s32 strip_x;
 
     entry = g_save_layout_table;
 
     for (entry_index = 0; entry_index < SAVE_LAYOUT_ENTRY_COUNT; entry_index++, entry++)
     {
         type = entry->type;
+        slide_x = lom_draw_hero_select_slide(entry_index, g_slot_slide_x_lerped);
 
         if (type == SAVE_LAYOUT_PRIM_POLY_FT4)
         {
@@ -521,7 +532,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
 
             lom_gpu_set_semi_trans(poly, entry->flags & SAVE_LAYOUT_FLAG_SEMI_TRANS);
 
-            panel_x = entry->x + g_slot_slide_x_lerped;
+            panel_x = entry->x + slide_x;
             panel_origin_x = uv->ox * 8 - FIGURE_ANCHOR_X;
             poly->x2 = poly->x0 = panel_x - panel_origin_x;
             panel_y = entry->y + g_slot_slide_y_lerped;
@@ -564,7 +575,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
             uv = &g_save_slot_sprite_uv_table[idx];
             lom_gpu_set_semi_trans(cursor.sprt, entry->flags & SAVE_LAYOUT_FLAG_SEMI_TRANS);
 
-            sprite_x = entry->x + g_slot_slide_x_lerped;
+            sprite_x = entry->x + slide_x;
             sprite_origin_x = uv->ox * 8 - FIGURE_ANCHOR_X;
             cursor.sprt->x0 = sprite_x - sprite_origin_x;
             sprite_y = entry->y + g_slot_slide_y_lerped;
@@ -593,7 +604,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
             lom_gpu_init_tile(tile);
             lom_gpu_set_semi_trans(tile, 1);
 
-            lom_gpu_set_xy0(tile, entry->tile_x + g_slot_slide_x_lerped, entry->tile_y + g_slot_slide_y_lerped);
+            lom_gpu_set_xy0(tile, entry->tile_x + slide_x, entry->tile_y + g_slot_slide_y_lerped);
             lom_gpu_set_wh(tile, entry->width, entry->height);
 
             lom_gpu_link(ot, tile);
@@ -613,7 +624,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
 
             if (entry->flags & SAVE_LAYOUT_FLAG_FOLLOWS_SLIDE)
             {
-                x = entry->x + g_slot_slide_x_lerped;
+                x = entry->x + slide_x;
                 y = entry->y + g_slot_slide_y_lerped;
             }
             else
@@ -622,6 +633,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
                 y = entry->y;
             }
 
+            strip_x = x;
             chunk = GLYPH_CHUNK_WIDTH;
 
             if (remaining <= GLYPH_CHUNK_WIDTH)
@@ -646,6 +658,7 @@ void* render_save_layout_prims(PrimCursor cursor, OT_TYPE* ot)
 
                 tex = &g_save_layout_tex_table[entry->tex_slot];
                 lom_gpu_set_clut(sprt, tex->clut_x, tex->clut_y);
+                lom_draw_hero_select_strip((u8*)sprt + __builtin_offsetof(P_TAG, r0), entry_index, strip_x, y);
 
                 lom_gpu_link(ot, cursor.sprt);
                 cursor.sprt++;

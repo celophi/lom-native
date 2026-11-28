@@ -137,6 +137,8 @@
   "encyclopedia_help": "百科的圖片，使用重新繪製的版本。",
   "title_screen_label": "標題畫面",
   "title_screen_help": "標題畫面的背景和標誌（為寬螢幕繪製得更寬），以及選單和版權行。",
+  "hero_select_label": "角色選擇",
+  "hero_select_help": "新遊戲時在重製版的畫面中選擇主角和初期裝備：門上畫著主角的牆、標題欄和武器視窗，以及重製版的文字。開啟寬螢幕時為寬螢幕。",
   "name_entry_label": "名字輸入",
   "name_entry_help": "在重製版的畫面中為主角、寵物和魔像取名。僅在開啟寬螢幕時：它是為寬螢幕繪製的，所以在 4:3 時是 PS1 的畫面。",
   "wall_map_label": "牆上地圖",

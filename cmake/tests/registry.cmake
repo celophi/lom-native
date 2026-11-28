@@ -156,7 +156,8 @@ lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND 
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
 foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open
-        title_backdrop title_menu world_select_loaded world_select_picture world_select_zoom
+        title_backdrop title_menu character_select_wall character_select_picture character_select_words
+        world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")
     lom_add_specifications(NAME remaster-${name} TIER 0 LABELS remaster TARGET lom-remaster-${name}-specification

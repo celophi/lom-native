@@ -117,6 +117,9 @@ LOM_MENU_TEXT(encyclopedia_label, "Encyclopedia");
 LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted.");
 LOM_MENU_TEXT(title_screen_label, "Title screen");
 LOM_MENU_TEXT(title_screen_help, "The title screen's background and logo, painted wide for Widescreen, and its menu and copyright line.");
+LOM_MENU_TEXT(hero_select_label, "Character select");
+LOM_MENU_TEXT(hero_select_help, "Picking your hero and starting weapon for a new game on the Remaster's screen: its wall with the heroes painted "
+                                "in the doors, its banner and weapon window, and its words. Wide with Widescreen on.");
 LOM_MENU_TEXT(name_entry_label, "Name entry");
 LOM_MENU_TEXT(name_entry_help, "Naming your hero, pets and golems on the Remaster's screen. Only with Widescreen on: it's painted for a wide screen, "
                                "so in 4:3 it's the PS1's.");
@@ -167,6 +170,7 @@ const RemasterPart remaster_parts[] = {
     {LOM_REMASTER_SWITCH_FACES, faces_label, faces_help},
     {LOM_REMASTER_SWITCH_ENCYCLOPEDIA, encyclopedia_label, encyclopedia_help},
     {LOM_REMASTER_SWITCH_TITLE, title_screen_label, title_screen_help},
+    {LOM_REMASTER_SWITCH_HERO_SELECT, hero_select_label, hero_select_help},
     {LOM_REMASTER_SWITCH_NAME_ENTRY, name_entry_label, name_entry_help},
     {LOM_REMASTER_SWITCH_WORLD_SELECT, wall_map_label, wall_map_help},
     {LOM_REMASTER_SWITCH_WORLD_MAP, world_map_label, world_map_help},

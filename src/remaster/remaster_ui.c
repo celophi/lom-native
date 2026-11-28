@@ -605,10 +605,86 @@ static unsigned char* load_fade(const char* label, int* w, int* h)
 }
 
 /**
+ * @brief Read the cut a picture's label asks for: "label@x,y,w,h" for that
+ *        part of the picture, and "/n" after it to shrink the part n times.
+ * @param label The label.
+ * @param name Set to the label without its cut.
+ * @param room Bytes at @p name.
+ * @param cut Set to the part: x, y, width and height.
+ * @param shrink Set to how many times it's shrunk, 1 for not at all.
+ * @return 1 for a cut, 0 for none, -1 when it can't be read.
+ */
+static int picture_cut(const char* label, char* name, size_t room, int cut[4], int* shrink)
+{
+    const char* at = label ? strchr(label, '@') : NULL;
+
+    if (!at)
+    {
+        return 0;
+    }
+
+    *shrink = 1;
+    const int fields = sscanf(at + 1, "%d,%d,%d,%d/%d", &cut[0], &cut[1], &cut[2], &cut[3], shrink);
+
+    if ((size_t)(at - label) >= room || fields < 4 || cut[0] < 0 || cut[1] < 0 || cut[2] <= 0 || cut[3] <= 0 || *shrink < 1)
+    {
+        return -1;
+    }
+
+    memcpy(name, label, (size_t)(at - label));
+    name[at - label] = 0;
+    return 1;
+}
+
+/**
+ * @brief Cut part out of a picture's pixels and shrink it, each pixel the
+ *        average of the ones it covers.
+ * @param pixels The picture's pixels, with a margin around them, colours
+ *        already multiplied by their alpha.
+ * @param width The picture's width.
+ * @param cut The part: x, y, width and height.
+ * @param shrink How many times it's shrunk.
+ * @return The part's pixels, with a margin, which the caller frees, or NULL.
+ */
+static unsigned char* cut_picture(const unsigned char* pixels, int width, const int cut[4], int shrink)
+{
+    const int w = cut[2] / shrink, h = cut[3] / shrink, slot_w = w + 2 * MARGIN, from_w = width + 2 * MARGIN;
+    unsigned char* out = calloc((size_t)slot_w * (size_t)(h + 2 * MARGIN), 4);
+
+    for (int y = 0; out && y < h; ++y)
+    {
+        for (int x = 0; x < w; ++x)
+        {
+            unsigned sum[4] = {0, 0, 0, 0};
+
+            for (int dy = 0; dy < shrink; ++dy)
+            {
+                const unsigned char* row = pixels + ((size_t)(MARGIN + cut[1] + y * shrink + dy) * (size_t)from_w + (size_t)(MARGIN + cut[0] + x * shrink)) * 4;
+
+                for (int dx = 0; dx < shrink * 4; ++dx)
+                {
+                    sum[dx & 3] += row[dx];
+                }
+            }
+
+            unsigned char* p = out + ((size_t)(MARGIN + y) * (size_t)slot_w + (size_t)(MARGIN + x)) * 4;
+
+            for (int c = 0; c < 4; ++c)
+            {
+                p[c] = (unsigned char)(sum[c] / (unsigned)(shrink * shrink));
+            }
+        }
+    }
+
+    return out;
+}
+
+/**
  * @brief Load one of the Remaster's pictures, or one labeled part of it, as
  *        RGBA pixels. The last file opened stays open for the next call.
  * @param file Its PSB file.
- * @param label The part's label, or NULL for the whole picture.
+ * @param label The part's label, or NULL for the whole picture. It can end
+ *        with a cut (picture_cut), for a picture too big for a layer.
  * @param w Set to its width.
  * @param h Set to its height.
  * @return The pixels, which the caller frees, or NULL.
@@ -642,7 +718,11 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
         return pixels;
     }
 
-    if (!psb || lom_psb_member(psb, psb->root, "imageList", &list) != 0)
+    char whole[64];
+    int cut[4] = {0, 0, 0, 0}, shrink = 1;
+    const int cutting = picture_cut(label, whole, sizeof(whole), cut, &shrink);
+
+    if (!psb || cutting < 0 || lom_psb_member(psb, psb->root, "imageList", &list) != 0)
     {
         return NULL;
     }
@@ -657,7 +737,7 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
             continue;
         }
 
-        if (label && (lom_psb_member(psb, item, "label", &value) != 0 || !(name = lom_psb_string(psb, value)) || strcmp(name, label) != 0))
+        if (label && (lom_psb_member(psb, item, "label", &value) != 0 || !(name = lom_psb_string(psb, value)) || strcmp(name, cutting ? whole : label) != 0))
         {
             continue;
         }
@@ -676,8 +756,10 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
 
         const int height = (int)lom_psb_int(psb, value);
 
-        if (width <= 0 || height <= 0 || width + 2 * MARGIN > LAYER_SIZE || height + 2 * MARGIN > LAYER_SIZE ||
-            lom_psb_member(psb, item, "texture", &textures) != 0)
+        const int out_w = cutting ? cut[2] / shrink : width, out_h = cutting ? cut[3] / shrink : height;
+
+        if (width <= 0 || height <= 0 || out_w <= 0 || out_h <= 0 || out_w + 2 * MARGIN > LAYER_SIZE || out_h + 2 * MARGIN > LAYER_SIZE ||
+            (cutting && (cut[0] + cut[2] > width || cut[1] + cut[3] > height)) || lom_psb_member(psb, item, "texture", &textures) != 0)
         {
             break;
         }
@@ -692,6 +774,16 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
             {
                 copy_texture(psb, texture, pixels, width, height);
             }
+        }
+
+        if (pixels && cutting)
+        {
+            premultiply(pixels, (size_t)(width + 2 * MARGIN) * (size_t)(height + 2 * MARGIN));
+            unsigned char* part = cut_picture(pixels, width, cut, shrink);
+            free(pixels);
+            *w = out_w;
+            *h = out_h;
+            return part;
         }
 
         *w = width;

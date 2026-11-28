@@ -1,5 +1,6 @@
 #include "../../src/remaster/remaster_internal.h"
 #include "lom_native_remaster.h"
+#include "lom_native_draw.h"
 #include <stdio.h>
 #include <string.h>
 #include "../support/lom_check.h"
@@ -278,6 +279,31 @@ static void title_backdrop_comes_from_the_background_and_logo(void)
 }
 
 /**
+ * @brief Check the hero picker slides as the Remaster's does in a wide frame: to a hero's weapons only as far as puts
+ *        the wall's edge at the frame's, with each hero's weapons out past the frame's side until it slides to them,
+ *        and as the PS1's without a wide frame.
+ */
+static void hero_select_slides_into_the_remasters_layout(void)
+{
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_BACKGROUND, 0, WIDE_MARGIN) == 0);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_BACKGROUND, 160, WIDE_MARGIN) == 107);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_BACKGROUND, -160, WIDE_MARGIN) == -107);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_FIGURE, 80, WIDE_MARGIN) == 53);
+
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_LIST_FRAME, 0, WIDE_MARGIN) == -53);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_NAMES, 80, WIDE_MARGIN) == 27);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_CURSOR, 160, WIDE_MARGIN) == 107);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_UP_L, -160, WIDE_MARGIN) == -160);
+
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO1_LIST_FRAME, 0, WIDE_MARGIN) == 53);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO1_NAMES, -160, WIDE_MARGIN) == -107);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO1_DOWN_R, 160, WIDE_MARGIN) == 160);
+
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_HERO0_LIST_FRAME, 80, 0) == 80);
+    CHECK(lom_remaster_hero_select_shift(LOM_HERO_SELECT_BACKGROUND, -160, 0) == -160);
+}
+
+/**
  * @brief Check name entry's typewriter, paper and typing animation take the
  *        Remaster's pictures, placed where the PS1's sits in each glyph's box,
  *        that other glyphs keep the PS1's, and that the cursor's targets for
@@ -361,7 +387,8 @@ int main(void)
     spirits_and_strengths_come_from_their_frames();
     title_backdrop_comes_from_the_background_and_logo();
     name_entry_takes_the_remasters_pictures_and_layout();
+    hero_select_slides_into_the_remasters_layout();
     menu_tabs_take_their_icons_and_places();
-    puts("remaster-screens: WSEL, the world map, the title and name entry take the Remaster's art from where it was lined up");
+    puts("remaster-screens: WSEL, the world map, the title, the hero picker and name entry take the Remaster's art from where it was lined up");
     return 0;
 }

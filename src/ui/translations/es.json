@@ -137,6 +137,8 @@
   "encyclopedia_help": "Las imágenes de la enciclopedia, repintadas.",
   "title_screen_label": "Pantalla de título",
   "title_screen_help": "El fondo y el logotipo de la pantalla de título, pintados anchos para la pantalla panorámica, y su menú y la línea de copyright.",
+  "hero_select_label": "Selección de personaje",
+  "hero_select_help": "Elegir tu héroe y tu arma inicial para una partida nueva en la pantalla del Remaster: su pared con los héroes pintados en las puertas, su estandarte, su ventana de armas y sus palabras. Ancha con la pantalla panorámica.",
   "name_entry_label": "Entrada de nombre",
   "name_entry_help": "Poner nombre a tu héroe, tus mascotas y tus gólems en la pantalla del Remaster. Solo con pantalla panorámica: está pintada para una pantalla ancha, así que en 4:3 es la de PS1.",
   "wall_map_label": "Mapa de la pared",

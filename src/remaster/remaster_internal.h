@@ -298,6 +298,51 @@ extern "C"
     int lom_remaster_gname_cursor_at(int position, int* x, int* y);
 
     /**
+     * @brief The language the Remaster's names and words on its screens are
+     *        in (remaster_screens.c): the text the scenes use, or the disc's own.
+     * @return A LOM_REMASTER_TEXT_* other than LOM_REMASTER_TEXT_PS1.
+     */
+    int lom_remaster_names_language(void);
+
+    /**
+     * @brief How far one of the new game's hero picker's parts slides in the
+     *        Remaster's layout for a wide frame (remaster_screens.c). Sliding
+     *        to a hero's weapons stops with the wall's edge at the frame's,
+     *        as the Remaster's does, so the frame's side isn't left empty; and
+     *        each hero's weapons stay out past the frame's side until the
+     *        picker slides to them.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param slide How far the PS1 slides it.
+     * @param margin The wide frame's margin, or 0 for the PS1's layout.
+     * @return How far it slides.
+     */
+    int lom_remaster_hero_select_shift(int entry, int slide, int margin);
+
+    typedef struct
+    {
+        char file[64];
+        char label[320];
+        int hd_w, hd_h;
+        int w, h, ascent;
+    } LomRemasterLine;
+
+    /**
+     * @brief Get a line of the Remaster's own words (UTF-8) ready to draw in
+     *        its font for a language, at the font's own size (remaster_hd_text.c).
+     * @param language A LOM_REMASTER_TEXT_* other than LOM_REMASTER_TEXT_PS1:
+     *        its Japanese, Korean and Chinese have fonts of their own.
+     * @param utf8 The words.
+     * @param fill Their colour, 0xRRGGBB.
+     * @param shadow Their shadow's.
+     * @param line Set to the font's file and the line's label, for
+     *        lom_remaster_picture_place; its size, in the Remaster's pixels and
+     *        on the PS1's screen (a 4.5th); and how far its baseline is below
+     *        its top on the PS1's screen.
+     * @return 0, or -1 when the fonts can't write it.
+     */
+    int lom_remaster_line(int language, const char* utf8, unsigned fill, unsigned shadow, LomRemasterLine* line);
+
+    /**
      * @brief Which of the Remaster's tab icons draws one of the menu's, and
      *        where (remaster_menu.c).
      * @param icon The menu's icon.

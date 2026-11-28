@@ -36,7 +36,8 @@ lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_fi
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
 foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open
-        title_backdrop title_menu world_select_loaded world_select_picture world_select_zoom
+        title_backdrop title_menu character_select_wall character_select_picture character_select_words
+        world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")
     lom_native_runtime_test(lom-remaster-${name}-specification tests/behavior/remaster/${specification}_specification.c)

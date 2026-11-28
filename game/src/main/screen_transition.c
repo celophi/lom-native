@@ -37,10 +37,24 @@ _Static_assert(sizeof(TransitionFrame) == 0x188, "PS1 transition frame ABI");
 #endif
 
 /**
+ * @brief Blacken both display buffers, as the PS1's fade leaves them, so the next screen doesn't show the one the
+ *        Remaster's fade didn't darken before it draws its first frame.
+ */
+static void screen_transition_blacken(void)
+{
+    RECT rect;
+
+    lom_gpu_set_rect(&rect, 0, 0, SCREEN_WIDTH, VRAM_BACK_DISP_Y + SCREEN_HEIGHT);
+    lom_graphics_fill(&rect, 0, 0, 0);
+    lom_graphics_wait(0);
+}
+
+/**
  * @brief With the Remaster in use, fade out the last frame where it was drawn, darkening it in proportion each frame
  *        (screen_fade_remaster), about 22% at a time, so it reaches black in the PS1's 16 frames. It stays on that one
  *        picture rather than going back and forth between it and the PS1's copy of it, which has none of the wide
- *        frame's sides and isn't drawn at the same resolution, so the picture doesn't shimmer as it fades.
+ *        frame's sides and isn't drawn at the same resolution, so the picture doesn't shimmer as it fades. Both
+ *        buffers are black after (screen_transition_blacken).
  * @return Nonzero when it faded; 0 when the Remaster isn't in use, for the PS1's fade.
  */
 static s32 screen_transition_remaster(void)
@@ -59,6 +73,11 @@ static s32 screen_transition_remaster(void)
         if (screen_fade_remaster(frame->packets, &frame->ot[0], TRANSITION_REMASTER_BRIGHTNESS, TRANSITION_REMASTER_BRIGHTNESS,
                                  TRANSITION_REMASTER_BRIGHTNESS) == NULL)
         {
+            if (step != 0)
+            {
+                screen_transition_blacken();
+            }
+
             return step != 0;
         }
 
@@ -71,6 +90,7 @@ static s32 screen_transition_remaster(void)
         cdrom_process_state();
     }
 
+    screen_transition_blacken();
     return 1;
 }
 

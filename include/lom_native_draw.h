@@ -50,6 +50,38 @@ extern "C"
         LOM_TITLE_MENU_CURSOR
     };
 
+    enum
+    {
+        LOM_HERO_SELECT_CAPTION,
+        LOM_HERO_SELECT_BANNER,
+        LOM_HERO_SELECT_HERO0_ICONS,
+        LOM_HERO_SELECT_HERO0_NAMES,
+        LOM_HERO_SELECT_HERO0_DOWN_L,
+        LOM_HERO_SELECT_HERO0_DOWN_R,
+        LOM_HERO_SELECT_HERO0_CURSOR,
+        LOM_HERO_SELECT_HERO0_UP_L,
+        LOM_HERO_SELECT_HERO0_UP_R,
+        LOM_HERO_SELECT_HERO1_ICONS,
+        LOM_HERO_SELECT_HERO1_NAMES,
+        LOM_HERO_SELECT_HERO1_DOWN_L,
+        LOM_HERO_SELECT_HERO1_DOWN_R,
+        LOM_HERO_SELECT_HERO1_CURSOR,
+        LOM_HERO_SELECT_HERO1_UP_L,
+        LOM_HERO_SELECT_HERO1_UP_R,
+        LOM_HERO_SELECT_HERO0_LIST_FRAME,
+        LOM_HERO_SELECT_HERO1_LIST_FRAME,
+        LOM_HERO_SELECT_HERO0_SELECTED,
+        LOM_HERO_SELECT_HERO1_SELECTED,
+        LOM_HERO_SELECT_HERO0_FIGURE,
+        LOM_HERO_SELECT_HERO1_FIGURE,
+        LOM_HERO_SELECT_HERO0_LABEL,
+        LOM_HERO_SELECT_HERO1_LABEL,
+        LOM_HERO_SELECT_HERO0_PORTRAIT,
+        LOM_HERO_SELECT_HERO1_PORTRAIT,
+        LOM_HERO_SELECT_BACKGROUND,
+        LOM_HERO_SELECT_ENTRY_COUNT
+    };
+
     /**
      * @brief Draw one of FIELD's actor or effect sprites.
      * @param list The drawing list entry for its depth.
@@ -185,6 +217,28 @@ extern "C"
      * @param selected For an item, nonzero when it's the one chosen.
      */
     void lom_draw_title_menu(void* code, int part, int index, int selected);
+
+    /**
+     * @brief How far to slide one of the new game's hero picker's parts across,
+     *        so a renderer laying it out for a wide frame can move it.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param slide How far the game has slid the picker: 0 on the heroes, 160
+     *              on the first hero's weapons and -160 on the second's, or on
+     *              the way.
+     * @return How far to slide the part.
+     */
+    int lom_draw_hero_select_slide(int entry, int slide);
+
+    /**
+     * @brief Draw one sprite of one of the hero picker's parts, which the game
+     *        draws as a strip of sprites, each up to 128 wide, so a renderer
+     *        can draw it from other art.
+     * @param code The sprite's code word.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param x Where the part's top left is on the screen.
+     * @param y The same, down.
+     */
+    void lom_draw_hero_select_strip(void* code, int entry, int x, int y);
 
     /** @brief Start a save or load screen, deciding whether it's laid out as the Remaster's. */
     void lom_draw_cards_begin(void);

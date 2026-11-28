@@ -74,6 +74,16 @@ void lom_draw_title_menu(void* code, int part, int index, int selected)
     lom_remaster_title_menu(code, part, index, selected);
 }
 
+int lom_draw_hero_select_slide(int entry, int slide)
+{
+    return lom_remaster_hero_select_slide(entry, slide);
+}
+
+void lom_draw_hero_select_strip(void* code, int entry, int x, int y)
+{
+    lom_remaster_hero_select_strip(code, entry, x, y);
+}
+
 void lom_draw_cards_begin(void)
 {
     lom_remaster_cards_begin();

@@ -34,5 +34,5 @@ DRAWENV* lom_native_title_PutDrawEnv(DRAWENV* env)
 
 void lom_native_title_begin_frame(int menu)
 {
-    lom_native_widescreen_begin_frame(menu && lom_native_widescreen_enabled() && lom_remaster_title_wide());
+    lom_native_widescreen_begin_frame(lom_native_widescreen_enabled() && (menu ? lom_remaster_title_wide() : lom_remaster_hero_select_wide()));
 }

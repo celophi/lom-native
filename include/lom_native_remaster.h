@@ -54,6 +54,7 @@ extern "C"
         LOM_REMASTER_SWITCH_TEXT,
         LOM_REMASTER_SWITCH_MENU,
         LOM_REMASTER_SWITCH_SAVES,
+        LOM_REMASTER_SWITCH_HERO_SELECT,
         LOM_REMASTER_SWITCH_COUNT
     };
 
@@ -439,6 +440,32 @@ extern "C"
 
     /** @brief Nonzero when the title's backdrop is the Remaster's, which is painted wide enough for a wide frame. */
     int lom_remaster_title_wide(void);
+
+    /**
+     * @brief Nonzero when the new game's hero picker is the Remaster's, whose
+     *        wall reaches past a wide frame's sides.
+     */
+    int lom_remaster_hero_select_wide(void);
+
+    /**
+     * @brief How far one of the hero picker's parts has slid across, for
+     *        the Remaster's layout in a wide frame (lom_draw_hero_select_slide).
+     * @param entry LOM_HERO_SELECT_*.
+     * @param slide How far the PS1 has slid it: 0 on the heroes, 160 on the
+     *        first hero's weapons and -160 on the second's, or on the way.
+     * @return How far to slide it.
+     */
+    int lom_remaster_hero_select_slide(int entry, int slide);
+
+    /**
+     * @brief Draw the Remaster's art or lettering for one sprite of one of the
+     *        hero picker's parts (lom_draw_hero_select_strip).
+     * @param code The sprite's code word.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param x Where the part's top left is on the screen.
+     * @param y The same, down.
+     */
+    void lom_remaster_hero_select_strip(void* code, int entry, int x, int y);
 
     /**
      * @brief Start a name entry: it's laid out as the Remaster's when HD

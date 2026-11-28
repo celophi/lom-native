@@ -40,6 +40,7 @@ constexpr RemasterSwitch remaster_switches[] = {
     {LOM_REMASTER_SWITCH_TEXT, &Preferences::remaster_text},
     {LOM_REMASTER_SWITCH_MENU, &Preferences::hd_menu},
     {LOM_REMASTER_SWITCH_SAVES, &Preferences::hd_saves},
+    {LOM_REMASTER_SWITCH_HERO_SELECT, &Preferences::hd_hero_select},
 };
 
 static_assert(std::size(remaster_switches) == LOM_REMASTER_SWITCH_COUNT, "a preference for each of the Remaster's switches");

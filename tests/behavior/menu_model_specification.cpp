@@ -23,8 +23,8 @@ class FakeGame : public MenuBackend
     bool pause = false;
 
     bool remaster = false;
-    bool switches[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, false, true, true, true, true};
-    bool shown[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
+    bool switches[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true};
+    bool shown[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
     int language = LOM_REMASTER_TEXT_ENGLISH;
     std::vector<std::pair<std::string, std::string>> mods;
     std::vector<std::string> mod_ids;
@@ -694,6 +694,7 @@ static void remaster_page_switches_each_part_under_one()
                                  "Faces",
                                  "Encyclopedia",
                                  "Title screen",
+                                 "Character select",
                                  "Name entry",
                                  "Wall map",
                                  "World map",
@@ -719,46 +720,52 @@ static void remaster_page_switches_each_part_under_one()
                                                                                                               : MenuRow::Kind::Switch));
     }
 
-    CHECK(rows[0].on && rows[5].on && rows[8].on && rows[9].on && rows[12].value == "Original" && rows[15].value == "English");
+    CHECK(rows[0].on && rows[5].on && rows[6].on && rows[9].on && rows[10].on && rows[13].value == "Original" && rows[16].value == "English");
 
     menu.point(MenuCategory::Remaster, 5);
     press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_NAME_ENTRY] && !menu.rows()[5].on && menu.rows()[4].on);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_HERO_SELECT] && !menu.rows()[5].on && menu.rows()[4].on && menu.rows()[6].on);
+    press(menu, MenuInput::Right);
+    CHECK(game.switches[LOM_REMASTER_SWITCH_HERO_SELECT]);
+
+    menu.point(MenuCategory::Remaster, 6);
+    press(menu, MenuInput::Select);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_NAME_ENTRY] && !menu.rows()[6].on && menu.rows()[5].on);
     press(menu, MenuInput::Right);
     CHECK(game.switches[LOM_REMASTER_SWITCH_NAME_ENTRY]);
 
-    menu.point(MenuCategory::Remaster, 8);
+    menu.point(MenuCategory::Remaster, 9);
     press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_MENU] && !menu.rows()[8].on && menu.rows()[7].on && menu.rows()[9].on);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_MENU] && !menu.rows()[9].on && menu.rows()[8].on && menu.rows()[10].on);
     press(menu, MenuInput::Select);
     CHECK(game.switches[LOM_REMASTER_SWITCH_MENU]);
 
-    menu.point(MenuCategory::Remaster, 9);
+    menu.point(MenuCategory::Remaster, 10);
     press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_SAVES] && !menu.rows()[9].on && menu.rows()[8].on && menu.rows()[10].on);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_SAVES] && !menu.rows()[10].on && menu.rows()[9].on && menu.rows()[11].on);
     press(menu, MenuInput::Select);
     CHECK(game.switches[LOM_REMASTER_SWITCH_SAVES]);
 
-    menu.point(MenuCategory::Remaster, 12);
+    menu.point(MenuCategory::Remaster, 13);
     press(menu, MenuInput::Right);
-    CHECK(game.switches[LOM_REMASTER_SWITCH_ARRANGED] && menu.rows()[12].value == "Arranged");
+    CHECK(game.switches[LOM_REMASTER_SWITCH_ARRANGED] && menu.rows()[13].value == "Arranged");
     press(menu, MenuInput::Left);
     CHECK(!game.switches[LOM_REMASTER_SWITCH_ARRANGED]);
 
-    menu.point(MenuCategory::Remaster, 15);
+    menu.point(MenuCategory::Remaster, 16);
     press(menu, MenuInput::Left);
-    CHECK(game.language == LOM_REMASTER_TEXT_CHINESE_TRADITIONAL && menu.rows()[15].value == "Chinese (Traditional)");
+    CHECK(game.language == LOM_REMASTER_TEXT_CHINESE_TRADITIONAL && menu.rows()[16].value == "Chinese (Traditional)");
     press(menu, MenuInput::Right);
     CHECK(game.language == LOM_REMASTER_TEXT_ENGLISH);
     press(menu, MenuInput::Right);
-    CHECK(game.language == LOM_REMASTER_TEXT_GERMAN && menu.rows()[15].value == "German");
+    CHECK(game.language == LOM_REMASTER_TEXT_GERMAN && menu.rows()[16].value == "German");
 
-    menu.point(MenuCategory::Remaster, 11);
+    menu.point(MenuCategory::Remaster, 12);
     press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_MUSIC] && menu.rows().size() == std::size(parts) - 1 && menu.rows()[12].label == "Sound effects");
-    menu.point(MenuCategory::Remaster, 13);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_MUSIC] && menu.rows().size() == std::size(parts) - 1 && menu.rows()[13].label == "Sound effects");
+    menu.point(MenuCategory::Remaster, 14);
     press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_TEXT] && menu.rows().size() == std::size(parts) - 2 && menu.rows()[13].label == "Text");
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_TEXT] && menu.rows().size() == std::size(parts) - 2 && menu.rows()[14].label == "Text");
 
     menu.point(MenuCategory::Remaster, 0);
     press(menu, MenuInput::Select);
@@ -777,8 +784,8 @@ static void remaster_page_switches_each_part_under_one()
     game.shown[LOM_REMASTER_SWITCH_FACES] = false;
     game.shown[LOM_REMASTER_SWITCH_TEXT] = false;
     menu.point(MenuCategory::Remaster, 0);
-    CHECK(menu.rows().size() == std::size(parts) - 3 && menu.rows()[2].label == "Encyclopedia" && menu.rows()[12].label == "Sound effects" &&
-          menu.rows()[13].label == "Restore Remaster defaults");
+    CHECK(menu.rows().size() == std::size(parts) - 3 && menu.rows()[2].label == "Encyclopedia" && menu.rows()[13].label == "Sound effects" &&
+          menu.rows()[14].label == "Restore Remaster defaults");
 }
 
 /**
