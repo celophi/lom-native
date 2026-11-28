@@ -847,8 +847,8 @@ static int title_picture_size(const char* label, int* w, int* h)
  *       the left of the PS1's and on their middle, dimmed when not chosen as
  *       the PS1 dims them; the cursor's four frames over the PS1's; and the
  *       copyright line on the middle of the PS1's. Its words are the ones it
- *       draws for its Asian languages, in English; elsewhere it writes the
- *       same in its font. The Japanese disc's words stay its own.
+ *       draws for its Asian languages, in English, as both discs' are;
+ *       elsewhere it writes the same in its font.
  */
 void lom_remaster_title_menu(void* code, int part, int index, int selected)
 {
@@ -882,9 +882,6 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
         break;
 
     case LOM_TITLE_MENU_ITEM:
-#if defined(VERSION_JP)
-        return;
-#else
         if (index < 0 || index >= (int)(sizeof(items) / sizeof(items[0])))
         {
             return;
@@ -900,7 +897,6 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
         x = x0 + TITLE_ITEM_LEFT;
         y = y0 + TITLE_ITEM_MIDDLE - h / 2;
         break;
-#endif
 
     case LOM_TITLE_MENU_CURSOR:
         label = TITLE_CURSOR;
