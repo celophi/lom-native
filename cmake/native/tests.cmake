@@ -36,7 +36,7 @@ lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_fi
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
-        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition
+        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition ring_menu_close
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")

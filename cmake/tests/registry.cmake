@@ -169,6 +169,8 @@ foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_li
 endforeach()
 lom_add_specifications(NAME remaster-screen-transition TIER 0 GPU LABELS remaster TARGET lom-remaster-screen-transition-specification
     SOURCE tests/behavior/remaster/screen_transition_specification.c)
+lom_add_specifications(NAME remaster-ring-menu-close TIER 0 GPU LABELS remaster TARGET lom-remaster-ring-menu-close-specification
+    SOURCE tests/behavior/remaster/ring_menu_close_specification.c)
 lom_add_specifications(NAME remaster-title-menu-jp TIER 0 LABELS remaster TARGET lom-remaster-title-menu-jp-specification
     SOURCE tests/behavior/remaster/title_menu_specification.c)
 lom_add_test(NAME remaster-movies TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-movies-integration)

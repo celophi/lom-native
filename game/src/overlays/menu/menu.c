@@ -55,7 +55,6 @@ static s32 menu_list_hand_shift(void);
 static s32 menu_button_prompt(void** packet_cursor, OT_TYPE* ot, const MenuContentItem* item);
 static void menu_columns_buffers(RECT* clear_rect);
 static void menu_columns_clear_bands(void);
-static void menu_columns_restore_display(void);
 static void menu_full_drawing(DRAWENV* draw_env, s32 draw_y);
 static s32 menu_title_x(void);
 static s32 menu_columns_navigate(void);
@@ -214,7 +213,6 @@ s32 menu_run(RenderContext* render_buffers)
     if (lom_draw_menu_columns())
     {
         menu_columns_clear_bands();
-        menu_columns_restore_display();
     }
 
     lom_draw_menu_end();
@@ -1682,23 +1680,6 @@ static void menu_columns_clear_bands(void)
     lom_gpu_set_rect(&band, 0, SCREEN_HEIGHT * 2 - MENU_SCREEN_BAND * 2, SCREEN_WIDTH, MENU_SCREEN_BAND * 2);
     lom_graphics_fill(&band, 0, 0, 0);
     lom_graphics_wait(0);
-}
-
-/**
- * @brief After the port's two-column layout, show the field's two frames' places in VRAM again, the top one and then
- *        the one at VRAM_BACK_DISP_Y, before the field draws. The layout shows its second frame lower down, at
- *        SCREEN_HEIGHT, and the renderer keeps a wide picture for each of the two places it was last shown. Without
- *        this, the field's first frame would be drawn into the one kept for the menu's place, then thrown away when
- *        the field shows its own, and that frame would come up without the wide view's sides.
- */
-static void menu_columns_restore_display(void)
-{
-    DISPENV display;
-
-    lom_graphics_default_display(&display, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    lom_graphics_set_display(&display);
-    lom_graphics_default_display(&display, 0, VRAM_BACK_DISP_Y, SCREEN_WIDTH, SCREEN_HEIGHT);
-    lom_graphics_set_display(&display);
 }
 
 /**

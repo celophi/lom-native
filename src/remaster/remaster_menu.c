@@ -3,6 +3,8 @@
 #include "remaster_text.h"
 #include "lom_native_draw.h"
 #include "lom_native_widescreen.h"
+#include "lom_native_graphics.h"
+#include "main/display.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -259,8 +261,25 @@ int lom_remaster_menu_begin(void)
     return s_columns;
 }
 
+/**
+ * @note The two-column layout shows its second frame lower in VRAM than the field does, at SCREEN_HEIGHT, as its frames
+ *       are the screen's whole 240 lines. The renderer keeps a wide picture for each of the two places last shown, so
+ *       closing it shows the field's two places again, the top one and then VRAM_BACK_DISP_Y, before the field draws.
+ *       Otherwise the field's first frame would be drawn into the picture kept for the menu's place, thrown away when
+ *       the field shows its own, and come up without the wide view's sides.
+ */
 void lom_remaster_menu_end(void)
 {
+    if (s_columns)
+    {
+        DISPENV display;
+
+        lom_graphics_default_display(&display, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+        lom_graphics_set_display(&display);
+        lom_graphics_default_display(&display, 0, VRAM_BACK_DISP_Y, SCREEN_WIDTH, SCREEN_HEIGHT);
+        lom_graphics_set_display(&display);
+    }
+
     s_icons = 0;
     s_columns = 0;
 }
