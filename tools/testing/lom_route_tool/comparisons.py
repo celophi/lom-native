@@ -266,6 +266,21 @@ def widescreen_picture_problems(off: dict, off_folder: Path, off_plan: str, on_f
     return lines, problems
 
 
+def kept_narrow(name: str, on_folder: Path) -> list[str]:
+    """Check the rooms a hand-written route lists in wide_scenes were drawn wide in its run with the setting on.
+
+    @param name The route: a file, or a generated set's <set>#<route id>, which has no wide_scenes.
+    @param on_folder The run's folder.
+    @return A problem for each listed room the game kept 4:3 or never logged.
+    """
+    path = Path(name)
+    if "#" in name or not path.is_file():
+        return []
+    decided = wide_scenes(on_folder / "runner.log")
+    return [f"scene {scene} should be drawn wide, but the game {'decided ' + decided[scene].strip() if scene in decided else 'never logged it'}"
+            for scene in json.loads(path.read_text()).get("wide_scenes", []) if decided.get(scene) != "wide"]
+
+
 def compare_widescreen(args: argparse.Namespace) -> int:
     """Run each route with widescreen off and on and check, from the outside, that only the picture changes and that
     the picture is right: everything but the picture matches frame by frame; each checkpoint's capture is wide
@@ -288,6 +303,7 @@ def compare_widescreen(args: argparse.Namespace) -> int:
         problems += widescreen_play_problems(off, on)
         lines, picture_problems = widescreen_picture_problems(off, off_folder, off_plan, on_folder, on_plan)
         problems += picture_problems
+        problems += kept_narrow(name, on_folder)
         case_id = off_folder.name
         print(f"{'PASS' if not problems else 'FAIL'} {case_id}")
         print("\n".join(lines + [f"  problem: {problem}" for problem in problems]), flush=True)

@@ -199,10 +199,22 @@ static LayerEdges slow_layer_edges(const FieldObj* object, const FieldPart* part
 }
 
 /**
+ * @brief The larger of two numbers.
+ * @param a One.
+ * @param b The other.
+ * @return The larger.
+ */
+static int larger(int a, int b)
+{
+    return a > b ? a : b;
+}
+
+/**
  * @brief Whether a layer that scrolls faster than the room keeps hidden what
- *        the original hides: an edge the 4:3 view never shows, at any camera,
- *        mustn't show in the wide view at any draw camera either. Placement
- *        is linear in the camera, so the two ends of the map decide it.
+ *        the original hides: past an edge the 4:3 view all but hides (it shows
+ *        at most EDGE_SLACK pixels beyond it, at any camera), the wide view
+ *        mustn't show more than the original does, at any draw camera.
+ *        Placement is linear in the camera, so the two ends of the map decide it.
  */
 static int fast_layer_supported(const FieldObj* object)
 {
@@ -227,13 +239,15 @@ static int fast_layer_supported(const FieldObj* object)
         const int wide_first_x = original_layer_x(object, part, wide_first), wide_last_x = original_layer_x(object, part, wide_last);
         const int left_hidden = first_x <= EDGE_SLACK && last_x <= EDGE_SLACK;
         const int right_hidden = first_x + width >= ORIGINAL_WIDTH - EDGE_SLACK && last_x + width >= ORIGINAL_WIDTH - EDGE_SLACK;
+        const int left_shown = larger(0, larger(first_x, last_x));
+        const int right_shown = larger(0, ORIGINAL_WIDTH - width - (first_x < last_x ? first_x : last_x));
 
-        if (left_hidden && (wide_first_x > -MARGIN || wide_last_x > -MARGIN))
+        if (left_hidden && (wide_first_x + MARGIN > left_shown || wide_last_x + MARGIN > left_shown))
         {
             return 0;
         }
 
-        if (right_hidden && (wide_first_x + width < ORIGINAL_WIDTH + MARGIN || wide_last_x + width < ORIGINAL_WIDTH + MARGIN))
+        if (right_hidden && (ORIGINAL_WIDTH + MARGIN - width - wide_first_x > right_shown || ORIGINAL_WIDTH + MARGIN - width - wide_last_x > right_shown))
         {
             return 0;
         }

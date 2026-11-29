@@ -59,6 +59,12 @@
       "minimum": 1,
       "maximum": 7
     },
+    "wide_scenes": {
+      "description": "Rooms the route goes through that should be drawn wide with Widescreen on. The widescreen comparison fails when the game keeps one of them 4:3, so a room that was fixed can't quietly go back.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "integer", "minimum": 0}
+    },
     "mods": {
       "description": "Run with a set of test mods: the name of a folder under tests/support/mods, with its mods.ini. Without it, a route runs with no mods at all, whatever the person running the tests has installed.",
       "type": "string",

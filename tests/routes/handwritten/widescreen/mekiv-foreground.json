@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "widescreen-mekiv-foreground",
+  "description": "The Mekiv's Caverns room through the bottom right exit (scene 87) should be drawn wide, though its foreground scrolls faster than the room",
+  "start": {"save": "../saves/home-bedroom-new-game.json"},
+  "wide_scenes": [87],
+  "steps": [
+    {"enter": {"scene": 87, "from": 83, "spawn": 0}, "note": "in through the bottom right exit of the room before"},
+    {"wait": 120},
+    {"checkpoint": "foreground"}
+  ]
+}
