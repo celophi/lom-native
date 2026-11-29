@@ -1,4 +1,5 @@
 include(src/mods/manifest.cmake)
+include(src/data/data.cmake)
 
 add_library(lom_mods STATIC src/mods/mods.cpp src/mods/mod_scripts.cpp)
 target_include_directories(lom_mods PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
