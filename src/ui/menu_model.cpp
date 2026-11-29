@@ -191,6 +191,8 @@ const RemasterPart remaster_parts[] = {
 LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it stays off until you turn it back on here. The launcher's Mods window decides which mods are on this page.");
 LOM_MENU_TEXT(mods_empty_label, "No mods to turn on and off here");
 LOM_MENU_TEXT(mods_empty_help, "Mods that can be turned on and off while you play show here, once they're on in the launcher's Mods window.");
+LOM_MENU_TEXT(mod_option_per_game_help, "A new game starts with this, and keeps it.");
+LOM_MENU_TEXT(mod_option_game_help, "This game keeps %s. A new game starts with the choice here.");
 LOM_MENU_TEXT(seed_label, "Seed: %s");
 LOM_MENU_TEXT(seed_help,
               "The seed of the game you're playing, for the mods that use one. Type it in the launcher's Mods window to start a new game with the same one.");
@@ -433,6 +435,12 @@ void MenuModel::add_mod_option_row(std::vector<MenuRow>& rows, int index, bool u
     if (!option.choice_description.empty())
     {
         help += (help.empty() ? "" : " ") + option.choice_description;
+    }
+
+    if (option.per_game)
+    {
+        help += (help.empty() ? "" : " ") +
+                (option.game_choice.empty() ? std::string(mod_option_per_game_help) : format_text(mod_option_game_help, option.game_choice));
     }
 
     MenuRow row{MenuRow::Kind::Choice, under_switch ? option.name : option.mod_name + ": " + option.name, help, option.choice};

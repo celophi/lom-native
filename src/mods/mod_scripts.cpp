@@ -1,6 +1,13 @@
 #include "mod_scripts.h"
+#include "api/items_api.h"
+#include "api/lands_api.h"
+#include "api/overlay_api.h"
+#include "api/scenes_api.h"
+#include "api/text_api.h"
+#include "mod_edits.h"
 #include "mod_files_provider.h"
 #include "mod_manifest.h"
+#include "overlay_tables.h"
 #include "lom_native_mod_disc.h"
 #include "lom_native_mod_game.h"
 #include "lom_native_mod_seed.h"
@@ -62,6 +69,10 @@ constexpr std::size_t max_disc_path = 255;
 constexpr const char* removed_globals[] = {"dofile", "loadfile", "load"};
 
 constexpr int party_slots = 3;
+
+constexpr lua_Integer max_edit_end = 0x7FFFFFFF;
+
+constexpr std::size_t max_message = 512;
 
 /**
  * @brief Find the ModScripts a Lua state belongs to, kept in its extra space.
@@ -695,6 +706,27 @@ struct ScriptApi
     }
 
     /**
+     * @brief lom.option(id): the choice that counts for one of the mod's own
+     *        options: the game's own for an option a game keeps, otherwise the
+     *        one F1 is on.
+     * @param state The state.
+     * @return 1: the choice's id.
+     */
+    static int option(lua_State* state)
+    {
+        const char* id = luaL_checkstring(state, 1);
+        const char* choice = lom_native_mods_option(owner(state)->mod_id_.c_str(), id);
+
+        if (!choice)
+        {
+            return luaL_error(state, "lom.option: there's no option %s in this mod's mod.json", id);
+        }
+
+        lua_pushstring(state, choice);
+        return 1;
+    }
+
+    /**
      * @brief lom.seed(): the seed of the game being played, for a mod whose
      *        mod.json asks for one.
      * @param state The state.
@@ -910,6 +942,82 @@ struct ScriptApi
     }
 
     /**
+     * @brief lom.edit(path, offset, size, value) or lom.edit(path, offset, bytes): plan a change to a file, made each
+     *        time the game reads it during this game: a number of 1, 2 or 4 bytes, little-endian, or the bytes of a
+     *        string. Only game_start can plan edits, and another game_start forgets them.
+     * @param state The state.
+     * @return 0.
+     */
+    static int edit(lua_State* state)
+    {
+        ModScripts* self = owner(state);
+
+        if (!self->planning_)
+        {
+            return luaL_error(state, "lom.edit only works in game_start, where a mod plans what it'll change");
+        }
+
+        const char* path = luaL_checkstring(state, 1);
+
+        if (!disc_path_allowed(path, false))
+        {
+            return luaL_error(state, "lom.edit needs a path on the disc like \"ANA/MAPINFO/BON_1F00.IMG\", not %s", path);
+        }
+
+        const lua_Integer offset = luaL_checkinteger(state, 2);
+        unsigned char number[4];
+        const char* bytes = reinterpret_cast<const char*>(number);
+        std::size_t size = 0;
+
+        if (lua_type(state, 3) == LUA_TSTRING)
+        {
+            bytes = lua_tolstring(state, 3, &size);
+        }
+        else
+        {
+            const lua_Integer width = luaL_checkinteger(state, 3);
+            const lua_Integer value = luaL_checkinteger(state, 4);
+
+            if (width != 1 && width != 2 && width != 4)
+            {
+                return luaL_error(state, "lom.edit changes 1, 2 or 4 bytes for a number, not %d; give a string for other sizes", static_cast<int>(width));
+            }
+
+            if (value < -(lua_Integer{1} << (width * 8 - 1)) || value > (lua_Integer{1} << (width * 8)) - 1)
+            {
+                return luaL_error(state, "%d doesn't fit in %d byte%s", static_cast<int>(value), static_cast<int>(width), width == 1 ? "" : "s");
+            }
+
+            size = static_cast<std::size_t>(width);
+
+            for (lua_Integer i = 0; i < width; ++i)
+            {
+                number[i] = static_cast<unsigned char>((static_cast<lua_Unsigned>(value) >> (i * 8)) & 0xFFu);
+            }
+        }
+
+        if (size == 0 || offset < 0 || offset + static_cast<lua_Integer>(size) > max_edit_end)
+        {
+            return luaL_error(state, "lom.edit needs an offset from 0 and something to put there");
+        }
+
+        char message[max_message];
+        bool planned;
+        {
+            std::string error;
+            planned = mod_edits().add(self->mod_id_, path, static_cast<std::uint32_t>(offset), std::string(bytes, size), error);
+            std::snprintf(message, sizeof(message), "%s", error.c_str());
+        }
+
+        if (!planned)
+        {
+            return luaL_error(state, "%s", message);
+        }
+
+        return 0;
+    }
+
+    /**
      * @brief lom.random(seed): a random number generator of its own, PCG32
      *        seeded with the number, separate from the game's.
      * @param state The state.
@@ -1040,11 +1148,13 @@ const luaL_Reg api_functions[] = {
     {"scene", ScriptApi::scene},
     {"game", ScriptApi::game},
     {"seed", ScriptApi::seed},
+    {"option", ScriptApi::option},
     {"disc_file", ScriptApi::disc_file},
     {"disc_files", ScriptApi::disc_files},
     {"unpack", ScriptApi::unpack},
     {"bytes", ScriptApi::bytes},
     {"random", ScriptApi::random_generator},
+    {"edit", ScriptApi::edit},
     {nullptr, nullptr},
 };
 
@@ -1080,6 +1190,11 @@ std::vector<std::string> ModScripts::api_surface()
         {
             names.push_back(std::string("lom.") + function.name);
         }
+    }
+
+    for (const auto& surface : {scenes_api_surface(), overlay_api_surface(), items_api_surface(), lands_api_surface(), text_api_surface()})
+    {
+        names.insert(names.end(), surface.begin(), surface.end());
     }
 
     for (const char* hook : hook_names)
@@ -1203,6 +1318,17 @@ bool ModScripts::open_sandbox()
     luaL_newlib(state_, api_functions);
     lua_pushinteger(state_, mod_api);
     lua_setfield(state_, -2, "api");
+    push_scenes_api(state_);
+    lua_setfield(state_, -2, "scenes");
+    const int game = lom_game_from_serial(game_.c_str()) == LOM_GAME_JP ? LOM_GAME_JP : LOM_GAME_US;
+    push_overlay_api(state_, game);
+    lua_setfield(state_, -2, "overlay");
+    push_items_api(state_, game);
+    lua_setfield(state_, -2, "items");
+    push_lands_api(state_, game);
+    lua_setfield(state_, -2, "lands");
+    push_text_api(state_, game);
+    lua_setfield(state_, -2, "text");
     lua_setglobal(state_, "lom");
     lua_sethook(state_, ScriptApi::count, LUA_MASKCOUNT, instructions_per_check);
     return true;
@@ -1262,6 +1388,7 @@ bool ModScripts::run_script(const std::string& path, std::string& error)
 void ModScripts::stop(const std::string& error)
 {
     stopped_ = true;
+    mod_edits().clear(mod_id_);
     std::fprintf(stderr, "[lom-native] mods: %s stopped: %s\n", mod_id_.c_str(), error.c_str());
     lom_native_notice_post(LOM_NOTICE_MOD_STOPPED, mod_id_.c_str(), error.c_str());
 }
@@ -1366,6 +1493,7 @@ void ModScripts::hook(LomModHook hook, int argument)
 
 void ModScripts::game_start(const std::uint32_t* seed)
 {
+    planning_ = true;
     each(
         LOM_MOD_HOOK_GAME_START, false, checks_per_game_start, 0,
         [&]()
@@ -1382,6 +1510,26 @@ void ModScripts::game_start(const std::uint32_t* seed)
             return 1;
         },
         [](std::string&) { return true; });
+    planning_ = false;
+}
+
+bool ModScripts::apply_edits(const char* path, unsigned char* data, int size)
+{
+    if (stopped_ || size <= 0)
+    {
+        return false;
+    }
+
+    std::string error;
+    const int result = mod_edits().apply(mod_id_, path, data, static_cast<std::size_t>(size), error);
+
+    if (result < 0)
+    {
+        stop("edit: " + error);
+        return false;
+    }
+
+    return result > 0;
 }
 
 bool ModScripts::file_load(const char* path, unsigned char* data, int size)

@@ -36,7 +36,7 @@ lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_fi
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
-        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition
+        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition ring_menu_close
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")
@@ -180,6 +180,8 @@ lom_native_runtime_test(lom-field-lands-component tests/component/field_lands_co
 lom_native_runtime_test(lom-field-heap-component tests/component/field_heap_component.c FIELD WRAP cdrom_queue_read)
 
 lom_native_runtime_test(lom-wmap-callback-tables-integration tests/integration/wmap_callback_tables_integration.c)
+lom_native_runtime_test(lom-mod-overlay-edits-integration tests/integration/mod_overlay_edits_integration.c)
+target_compile_definitions(lom-mod-overlay-edits-integration PRIVATE _POSIX_C_SOURCE=200809L)
 
 lom_native_runtime_test(lom-overlay-integration tests/integration/overlay_integration.c)
 
@@ -262,6 +264,16 @@ include(cmake/tests/routes.cmake)
 
 add_executable(lom-mod-files-provider-contract tests/providers/mod_files_provider_contract.cpp)
 target_link_libraries(lom-mod-files-provider-contract PRIVATE lom_mod_manifest)
+
+foreach(name IN ITEMS scene-file event-script scene-facts scene-resources game-text)
+    string(REPLACE "-" "_" source "${name}")
+    add_executable(lom-${name}-test tests/unit/${source}_test.c)
+    target_link_libraries(lom-${name}-test PRIVATE lom_data)
+endforeach()
+add_executable(lom-scene-dump tests/support/tools/scene_dump.c)
+target_link_libraries(lom-scene-dump PRIVATE lom_data)
+add_executable(lom-overlay-dump tests/support/tools/overlay_dump.c)
+target_link_libraries(lom-overlay-dump PRIVATE lom_data)
 
 add_executable(lom-mods-specification tests/behavior/mods_specification.cpp src/core/random_native.c src/core/portable.c)
 target_include_directories(lom-mods-specification PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

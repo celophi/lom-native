@@ -45,11 +45,21 @@ static unsigned listing_count, listing_cursor;
 
 static const unsigned char seed_marker[8] = {'L', 'O', 'M', 'S', 'E', 'E', 'D', '1'};
 
+static const unsigned char choices_marker[8] = {'L', 'O', 'M', 'O', 'P', 'T', 'S', '1'};
+
 #define SEED_RECORD_BYTES 20
+
+#define CHOICES_RECORD_AT 32
+
+#define CHOICES_HEADER_BYTES 12
+
+#define CHOICES_TEXT_ROOM ((int)sizeof(((SaveFile*)0)->unused) - CHOICES_RECORD_AT - CHOICES_HEADER_BYTES - 4)
 
 _Static_assert(sizeof(((SaveFile*)0)->unused) >= SEED_RECORD_BYTES, "a save file's unused tail holds the seed record");
 
-static unsigned char seeded_save[SAVE_FILE_BYTES];
+_Static_assert(CHOICES_TEXT_ROOM >= 1024, "a save file's unused tail has room for the choices a game keeps");
+
+static unsigned char mod_save[SAVE_FILE_BYTES];
 
 /**
  * @brief Report a card result to the open events of its group: each one is
@@ -779,54 +789,102 @@ static uint32_t seed_record_check(const unsigned char* record)
 }
 
 /**
- * @brief Put a mod's seed in a save that's being written, in the save file's
- *        tail, which the game never reads (SaveFile.unused): a marker, the
- *        game id, the seed and a check. The game's own bytes, and its
- *        checksum, are untouched.
+ * @brief Work out the check that ends a record of choices: FNV-1a of what comes before it.
+ * @param record The record.
+ * @param length How many bytes come before the check.
+ * @return The check.
+ */
+static uint32_t choices_record_check(const unsigned char* record, int length)
+{
+    uint32_t check = 2166136261u;
+
+    for (int i = 0; i < length; ++i)
+    {
+        check = (check ^ record[i]) * 16777619u;
+    }
+
+    return check;
+}
+
+/**
+ * @brief Put what the mods keep for a game in a save that's being written, in
+ *        the save file's tail, which the game never reads (SaveFile.unused).
+ *        Its seed goes first: a marker, the game id, the seed and a check.
+ *        The choices it keeps for its mods' options go at CHOICES_RECORD_AT:
+ *        a marker, the game id, the text's length, the text and a check. The
+ *        game's own bytes, and its checksum, are untouched.
  * @param data The save the game wants written.
  * @param size Its size.
- * @return The bytes to write: a copy with the seed, or @p data when the mods
- *         keep no seed for this game.
+ * @return The bytes to write: a copy with the mods' records, or @p data when
+ *         the mods keep nothing for this game.
  */
-static void* with_seed(void* data, int size)
+static void* with_mod_data(void* data, int size)
 {
-    uint32_t seed;
-
-    if (!is_save_file(data, size) || !lom_native_mods_save_seed(save_game_id(data), &seed))
+    if (!is_save_file(data, size))
     {
         return data;
     }
 
-    memcpy(seeded_save, data, SAVE_FILE_BYTES);
-    unsigned char* record = seeded_save + offsetof(SaveFile, unused);
     const unsigned game_id = save_game_id(data);
-    memcpy(record, seed_marker, sizeof(seed_marker));
-    record[8] = (unsigned char)game_id;
-    record[9] = (unsigned char)(game_id >> 8);
-    record[10] = record[11] = 0;
+    unsigned char* tail = mod_save + offsetof(SaveFile, unused);
+    unsigned char* choices = tail + CHOICES_RECORD_AT;
+    uint32_t seed;
+    const int has_seed = lom_native_mods_save_seed(game_id, &seed);
+    memcpy(mod_save, data, SAVE_FILE_BYTES);
+    const int length = lom_native_mods_save_choices(game_id, (char*)choices + CHOICES_HEADER_BYTES, CHOICES_TEXT_ROOM);
 
-    for (int i = 0; i < 4; ++i)
+    if (!has_seed && length <= 0)
     {
-        record[12 + i] = (unsigned char)(seed >> (8 * i));
+        return data;
     }
 
-    const uint32_t check = seed_record_check(record);
-
-    for (int i = 0; i < 4; ++i)
+    if (has_seed)
     {
-        record[16 + i] = (unsigned char)(check >> (8 * i));
+        memcpy(tail, seed_marker, sizeof(seed_marker));
+        tail[8] = (unsigned char)game_id;
+        tail[9] = (unsigned char)(game_id >> 8);
+        tail[10] = tail[11] = 0;
+
+        for (int i = 0; i < 4; ++i)
+        {
+            tail[12 + i] = (unsigned char)(seed >> (8 * i));
+        }
+
+        const uint32_t check = seed_record_check(tail);
+
+        for (int i = 0; i < 4; ++i)
+        {
+            tail[16 + i] = (unsigned char)(check >> (8 * i));
+        }
     }
 
-    return seeded_save;
+    if (length > 0)
+    {
+        memcpy(choices, choices_marker, sizeof(choices_marker));
+        choices[8] = (unsigned char)game_id;
+        choices[9] = (unsigned char)(game_id >> 8);
+        choices[10] = (unsigned char)length;
+        choices[11] = (unsigned char)(length >> 8);
+        const uint32_t check = choices_record_check(choices, CHOICES_HEADER_BYTES + length);
+
+        for (int i = 0; i < 4; ++i)
+        {
+            choices[CHOICES_HEADER_BYTES + length + i] = (unsigned char)(check >> (8 * i));
+        }
+    }
+
+    return mod_save;
 }
 
 /**
- * @brief Give the mods the seed a save keeps, when one was read whole, which
- *        the game does only to load it.
+ * @brief Give the mods back what a save keeps for its game, its seed and the
+ *        choices it keeps for its mods' options, when one was read whole,
+ *        which the game does only to load it. A record that isn't whole, or
+ *        belongs to another game, is ignored.
  * @param data The bytes read.
  * @param size How many.
  */
-static void note_seed(const unsigned char* data, int size)
+static void note_mod_data(const unsigned char* data, int size)
 {
     if (!is_save_file(data, size))
     {
@@ -847,13 +905,34 @@ static void note_seed(const unsigned char* data, int size)
     {
         lom_native_mods_save_loaded(game_id, seed);
     }
+
+    const unsigned char* choices = record + CHOICES_RECORD_AT;
+    const int length = choices[10] | choices[11] << 8;
+
+    if (memcmp(choices, choices_marker, sizeof(choices_marker)) != 0 || (unsigned)(choices[8] | choices[9] << 8) != game_id || length > CHOICES_TEXT_ROOM)
+    {
+        return;
+    }
+
+    check = 0;
+
+    for (int i = 0; i < 4; ++i)
+    {
+        check |= (uint32_t)choices[CHOICES_HEADER_BYTES + length + i] << (8 * i);
+    }
+
+    if (check == choices_record_check(choices, CHOICES_HEADER_BYTES + length))
+    {
+        lom_native_mods_choices_loaded(game_id, (const char*)choices + CHOICES_HEADER_BYTES, length);
+    }
 }
 
 /**
  * @brief Read or write a card file from where the last transfer ended, and
  *        signal the software events with the result. A whole save written
- *        gets the mods' seed in its unused tail (with_seed), and a whole save
- *        read gives the mods its seed back (note_seed).
+ *        gets what the mods keep for its game in its unused tail
+ *        (with_mod_data), and a whole save read gives it back to them
+ *        (note_mod_data).
  * @param handle The file's handle.
  * @param data The bytes.
  * @param size How many; the file has to have that many left.
@@ -879,7 +958,7 @@ static int transfer(int handle, void* data, int size, int writing)
     }
 
     int done = 0;
-    void* bytes = writing && pos == 0 ? with_seed(data, size) : data;
+    void* bytes = writing && pos == 0 ? with_mod_data(data, size) : data;
 
     while (done < size)
     {
@@ -907,7 +986,7 @@ static int transfer(int handle, void* data, int size, int writing)
 
     if (!writing && pos == 0)
     {
-        note_seed(data, size);
+        note_mod_data(data, size);
     }
 
     signal_event(0, 4);

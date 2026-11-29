@@ -1,0 +1,52 @@
+{
+    "about": "What lom-native's mods can read from the game's overlays, by names chosen for mods. Each name points at a symbol in game/config/VERSION/symbols, so a symbol can be renamed without breaking a mod: tools/build/generate_mod_tables.py turns this into C for src/data with each symbol's offset in the unpacked overlay (its address minus the overlay's vram) on both discs, and fails the build when one is missing. A table's fields are laid out in order with their natural alignment, like the C struct. item_kinds cover the inventory item ids 0 to 255, following the game's own lists in GOSUB. spare_items are the ids the game never uses: on the US disc each repeats the name of the real item after it, or is dashes, and on the Japanese disc each has a placeholder name instead; no chest, drop or shop on either disc gives one. lands is MENU's text resource, a count of tables and each one's offset from its start; artifact_names and artifact_help are the tables with each land's artifact, by land. spare_lands have no artifact: its help is empty, or only the code 0x80 on the US disc or a wide space on the Japanese one, though some repeat a real artifact's name. text_chart is CLOAD's character chart, which the Japanese disc's text codes go through.",
+    "tables": [
+        {
+            "name": "monster_levels",
+            "overlay": "FIELD",
+            "symbol": "g_field_monster_level_by_rank",
+            "count": 64,
+            "fields": [{"name": "level", "type": "u8"}]
+        },
+        {
+            "name": "drop_slots",
+            "overlay": "FIELD",
+            "symbol": "g_field_drop_slots_by_level",
+            "count": 8,
+            "fields": [{"name": "last_slot", "type": "u8"}]
+        },
+        {
+            "name": "land_essences",
+            "overlay": "WMAP",
+            "symbol": "g_wmap_land_attributes",
+            "count": 64,
+            "fields": [{"name": "essences", "type": "u8", "count": 8}, {"name": "flags", "type": "u32"}]
+        }
+    ],
+    "item_names": {"overlay": "FIELD", "symbol": "g_field_item_name_table", "count": 256},
+    "item_kinds": [
+        {"kind": "material", "first": 0, "last": 63},
+        {"kind": "coin", "first": 64, "last": 79},
+        {"kind": "stone", "first": 80, "last": 87},
+        {"kind": "seed", "first": 88, "last": 95},
+        {"kind": "produce", "first": 96, "last": 132},
+        {"kind": "meat", "first": 133, "last": 143},
+        {"kind": "secondary", "first": 144, "last": 255}
+    ],
+    "spare_items": [[10, 14], [57, 60], [151, 159], [174, 175], [181, 191], [197, 207], [211, 215], [218, 223], [231, 239], [245, 251], [254, 255]],
+    "lands": {
+        "overlay": "MENU",
+        "symbol": "g_menu_state_data",
+        "table_count": 34,
+        "artifact_names": 5,
+        "artifact_help": 4,
+        "count": 64,
+        "spare_lands": [[6, 6], [14, 14], [20, 20], [22, 22], [28, 29], [34, 63]]
+    },
+    "text_chart": {
+        "overlay": "CLOAD",
+        "chart": "g_glyph_single_byte_chart",
+        "double_byte": "g_cload_double_byte_char_table",
+        "end": "g_glyph_decimal_digits"
+    }
+}

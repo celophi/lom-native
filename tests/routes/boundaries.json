@@ -1511,6 +1511,18 @@
   "end saves 52 3050d152d9c9e5a2",
   "end graphics 19525 5064726b16387e15"
  ],
+ "widescreen-mekiv-foreground": [
+  "checkpoint foreground files 18 1b1ea5ace84d4368",
+  "checkpoint foreground sound 37 ce26df64b820efe0",
+  "checkpoint foreground input 1024 5b705cb352e19ee3",
+  "checkpoint foreground saves 52 3050d152d9c9e5a2",
+  "checkpoint foreground graphics 13164 0fa6431cb35912fa",
+  "end files 18 1b1ea5ace84d4368",
+  "end sound 37 ce26df64b820efe0",
+  "end input 1024 5b705cb352e19ee3",
+  "end saves 52 3050d152d9c9e5a2",
+  "end graphics 13228 a0641a90439aa9a9"
+ ],
  "wmap-esl-lucemia-swap": [
   "checkpoint entered files 18 2a09555961a37fdb",
   "checkpoint entered sound 32 b101738dc1f57d97",

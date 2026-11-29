@@ -27,6 +27,8 @@ typedef struct
     Choice choices[MAX_CHOICES];
     int choice_count;
     int chosen;
+    int per_game;
+    int game_choice;
 } Option;
 
 typedef struct
@@ -130,6 +132,8 @@ int lom_native_mod_options_add(const char* mod, const char* mod_name, const char
     copy_text(option->description, sizeof(option->description), description);
     option->choice_count = 0;
     option->chosen = default_choice;
+    option->per_game = 0;
+    option->game_choice = -1;
     return s_count++;
 }
 
@@ -297,4 +301,55 @@ void lom_native_mod_options_prefer(const char* mod, const char* option, const ch
             }
         }
     }
+}
+
+void lom_native_mod_options_set_per_game(int index)
+{
+    Option* option = option_at(index);
+
+    if (option)
+    {
+        option->per_game = 1;
+    }
+}
+
+int lom_native_mod_options_per_game(int index)
+{
+    const Option* option = option_at(index);
+    return option ? option->per_game : 0;
+}
+
+void lom_native_mod_options_set_game_choice(int index, int choice)
+{
+    Option* option = option_at(index);
+
+    if (option)
+    {
+        option->game_choice = choice >= 0 && choice < option->choice_count ? choice : -1;
+    }
+}
+
+int lom_native_mod_options_game_choice(int index)
+{
+    const Option* option = option_at(index);
+    return option && option->per_game ? option->game_choice : -1;
+}
+
+int lom_native_mod_options_in_effect(int index)
+{
+    const int game_choice = lom_native_mod_options_game_choice(index);
+    return game_choice >= 0 ? game_choice : lom_native_mod_options_chosen(index);
+}
+
+int lom_native_mod_options_find(const char* mod, const char* option)
+{
+    for (int i = 0; mod && option && i < s_count; i++)
+    {
+        if (strcmp(s_options[i].mod, mod) == 0 && strcmp(s_options[i].id, option) == 0)
+        {
+            return i;
+        }
+    }
+
+    return -1;
 }

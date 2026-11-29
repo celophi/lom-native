@@ -1,0 +1,902 @@
+{
+  "about": "Legend of Mana's FIELD event-script opcodes, as the FIELD event interpreter reads them. One spec, read by the Python tools (event_opcodes.py) and turned into C for the port's decoder (tools/build/generate_event_opcodes.py). Fixed opcodes have their operands in a struct format ('B' u8, 'H' u16, 'h' s16); a field ending in _ref is a variable reference. Typed opcodes have one descriptor byte whose two bits at each shift say how its operand is stored. Pair and extended opcodes have a descriptor nibble for each operand. The opcodes 0x08, 0x09, 0x0B to 0x0E and 0x1B to 0x1D have formats of their own, which the decoders write out by hand.",
+  "fixed": {
+    "0x00": {
+      "name": "return",
+      "format": "",
+      "fields": []
+    },
+    "0x01": {
+      "name": "jump",
+      "format": "h",
+      "fields": [
+        "delta"
+      ]
+    },
+    "0x02": {
+      "name": "call",
+      "format": "h",
+      "fields": [
+        "delta"
+      ]
+    },
+    "0x03": {
+      "name": "field_command",
+      "format": "B",
+      "fields": [
+        "command_id"
+      ]
+    },
+    "0x04": {
+      "name": "branch_if_true",
+      "format": "h",
+      "fields": [
+        "delta"
+      ]
+    },
+    "0x05": {
+      "name": "branch_if_false",
+      "format": "h",
+      "fields": [
+        "delta"
+      ]
+    },
+    "0x06": {
+      "name": "nop",
+      "format": "",
+      "fields": []
+    },
+    "0x07": {
+      "name": "copy_condition_flag",
+      "format": "",
+      "fields": []
+    },
+    "0x0F": {
+      "name": "debug_command",
+      "format": "B",
+      "fields": [
+        "subcommand"
+      ]
+    },
+    "0x10": {
+      "name": "call_event_variable",
+      "format": "H",
+      "fields": [
+        "script_ref"
+      ]
+    },
+    "0x11": {
+      "name": "talk",
+      "format": "BHBBB",
+      "fields": [
+        "speaker",
+        "string_index",
+        "portrait",
+        "window_flags",
+        "layout"
+      ]
+    },
+    "0x12": {
+      "name": "wait_condition",
+      "format": "BB",
+      "fields": [
+        "selector",
+        "argument"
+      ]
+    },
+    "0x13": {
+      "name": "wait_actor_variable",
+      "format": "BH",
+      "fields": [
+        "selector",
+        "actor_ref"
+      ]
+    },
+    "0x14": {
+      "name": "wait_field_condition",
+      "format": "B",
+      "fields": [
+        "selector"
+      ]
+    },
+    "0x15": {
+      "name": "wait_text_window",
+      "format": "B",
+      "fields": [
+        "window"
+      ]
+    },
+    "0x16": {
+      "name": "wait_actor_idle",
+      "format": "B",
+      "fields": [
+        "actor"
+      ]
+    },
+    "0x18": {
+      "name": "seek_scene",
+      "format": "H",
+      "fields": [
+        "scene_id"
+      ]
+    },
+    "0x19": {
+      "name": "play_sound",
+      "format": "BB",
+      "fields": [
+        "sound_id",
+        "pan"
+      ]
+    },
+    "0x1A": {
+      "name": "set_actor_control",
+      "format": "BB",
+      "fields": [
+        "actor",
+        "mode"
+      ]
+    },
+    "0x1E": {
+      "name": "start_battle",
+      "format": "B",
+      "fields": [
+        "group"
+      ]
+    },
+    "0x1F": {
+      "name": "suspend_battle",
+      "format": "",
+      "fields": []
+    },
+    "0x27": {
+      "name": "remove_party_member",
+      "format": "B",
+      "fields": [
+        "member"
+      ]
+    },
+    "0x29": {
+      "name": "wait_ring_menu",
+      "format": "",
+      "fields": []
+    },
+    "0x2E": {
+      "name": "stalled_nop",
+      "format": "",
+      "fields": []
+    },
+    "0x38": {
+      "name": "nop",
+      "format": "",
+      "fields": []
+    }
+  },
+  "typed": {
+    "0x0A": {
+      "name": "wait_frames",
+      "fields": [
+        "frames"
+      ],
+      "shifts": [
+        0
+      ],
+      "owners": []
+    },
+    "0x28": {
+      "name": "open_ring_menu",
+      "fields": [
+        "menu_id",
+        "excluded_mask",
+        "cancel_index"
+      ],
+      "shifts": [
+        6,
+        4,
+        2
+      ],
+      "owners": []
+    },
+    "0x2A": {
+      "name": "unused_operands",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "unused_2",
+        "unused_3"
+      ],
+      "shifts": [
+        6,
+        4,
+        2,
+        0
+      ],
+      "owners": []
+    },
+    "0x2B": {
+      "name": "format_number",
+      "fields": [
+        "window",
+        "value",
+        "digits"
+      ],
+      "shifts": [
+        6,
+        4,
+        2
+      ],
+      "owners": []
+    },
+    "0x2C": {
+      "name": "close_text_window",
+      "fields": [
+        "window"
+      ],
+      "shifts": [
+        0
+      ],
+      "owners": []
+    },
+    "0x2D": {
+      "name": "face_actor",
+      "fields": [
+        "actor",
+        "target"
+      ],
+      "shifts": [
+        6,
+        4
+      ],
+      "owners": [
+        "actor",
+        "target"
+      ]
+    },
+    "0x2F": {
+      "name": "set_actor_group",
+      "fields": [
+        "actor",
+        "group"
+      ],
+      "shifts": [
+        6,
+        4
+      ],
+      "owners": [
+        "actor"
+      ]
+    },
+    "0x31": {
+      "name": "set_actor_position",
+      "fields": [
+        "actor",
+        "x",
+        "y",
+        "z"
+      ],
+      "shifts": [
+        6,
+        4,
+        2,
+        0
+      ],
+      "owners": [
+        "actor"
+      ]
+    },
+    "0x32": {
+      "name": "open_text_window",
+      "fields": [
+        "speaker",
+        "plane",
+        "portrait",
+        "layout"
+      ],
+      "shifts": [
+        6,
+        4,
+        2,
+        0
+      ],
+      "owners": [
+        "speaker"
+      ]
+    },
+    "0x33": {
+      "name": "show_text",
+      "fields": [
+        "window",
+        "string_index",
+        "options"
+      ],
+      "shifts": [
+        6,
+        4,
+        2
+      ],
+      "owners": []
+    },
+    "0x34": {
+      "name": "play_group_0_sound",
+      "fields": [
+        "sound_id",
+        "pan",
+        "unused"
+      ],
+      "shifts": [
+        0,
+        2,
+        4
+      ],
+      "owners": []
+    },
+    "0x35": {
+      "name": "targeted_animation",
+      "fields": [
+        "actor",
+        "target",
+        "resource_index"
+      ],
+      "shifts": [
+        0,
+        2,
+        4
+      ],
+      "owners": [
+        "actor",
+        "target"
+      ]
+    },
+    "0x37": {
+      "name": "open_shop",
+      "fields": [
+        "list_index",
+        "price_scale"
+      ],
+      "shifts": [
+        6,
+        4
+      ],
+      "owners": []
+    }
+  },
+  "pair": {
+    "0x40": {
+      "name": "set_variable",
+      "fields": [
+        "destination",
+        "value"
+      ]
+    },
+    "0x41": {
+      "name": "stop_tile_animation",
+      "fields": [
+        "index",
+        "keyframe"
+      ]
+    },
+    "0x42": {
+      "name": "load_resource",
+      "fields": [
+        "resource_slot_id",
+        "resource_base"
+      ]
+    },
+    "0x43": {
+      "name": "test_stored_position",
+      "fields": [
+        "mode",
+        "actor"
+      ]
+    },
+    "0x44": {
+      "name": "misc_command",
+      "fields": [
+        "subcommand",
+        "argument"
+      ]
+    },
+    "0x45": {
+      "name": "set_actor_animation",
+      "fields": [
+        "actor",
+        "unused"
+      ]
+    },
+    "0x46": {
+      "name": "test_depth_overlap",
+      "fields": [
+        "first_actor",
+        "second_actor"
+      ]
+    },
+    "0x47": {
+      "name": "join_guest",
+      "fields": [
+        "actor",
+        "guest_id"
+      ]
+    },
+    "0x48": {
+      "name": "join_companion",
+      "fields": [
+        "actor",
+        "source"
+      ]
+    },
+    "0x49": {
+      "name": "join_golem",
+      "fields": [
+        "actor",
+        "logic_type"
+      ]
+    },
+    "0x4A": {
+      "name": "start_actor_script",
+      "fields": [
+        "actor",
+        "entry"
+      ]
+    },
+    "0x4B": {
+      "name": "show_part",
+      "fields": [
+        "object_index",
+        "part_index"
+      ]
+    },
+    "0x4C": {
+      "name": "hide_part",
+      "fields": [
+        "object_index",
+        "part_index"
+      ]
+    },
+    "0x4D": {
+      "name": "set_actor_height",
+      "fields": [
+        "actor",
+        "height"
+      ]
+    },
+    "0x4E": {
+      "name": "start_animation",
+      "fields": [
+        "actor",
+        "resource"
+      ]
+    },
+    "0x4F": {
+      "name": "open_shop",
+      "fields": [
+        "list_index",
+        "price_scale"
+      ]
+    },
+    "0x50": {
+      "name": "retire_actor",
+      "fields": [
+        "actor",
+        "resource_index"
+      ]
+    },
+    "0x51": {
+      "name": "test_facing",
+      "fields": [
+        "first_actor",
+        "second_actor"
+      ]
+    },
+    "0x52": {
+      "name": "copy_variable",
+      "fields": [
+        "destination",
+        "source"
+      ]
+    },
+    "0x53": {
+      "name": "fade_second_song",
+      "fields": [
+        "volume",
+        "frames"
+      ]
+    },
+    "0x54": {
+      "name": "play_song_section",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    },
+    "0x55": {
+      "name": "fade_song",
+      "fields": [
+        "volume",
+        "frames"
+      ]
+    },
+    "0x56": {
+      "name": "set_land_entry_slot",
+      "fields": [
+        "land",
+        "value"
+      ]
+    },
+    "0x57": {
+      "name": "reset_actor",
+      "fields": [
+        "actor",
+        "resource_entry_index"
+      ]
+    },
+    "0x58": {
+      "name": "play_sound",
+      "fields": [
+        "sound_id",
+        "pan"
+      ]
+    },
+    "0x59": {
+      "name": "read_money",
+      "fields": [
+        "destination",
+        "unused"
+      ]
+    },
+    "0x5A": {
+      "name": "read_actor_binding",
+      "fields": [
+        "destination",
+        "actor"
+      ]
+    },
+    "0x5B": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    },
+    "0x5C": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    },
+    "0x5D": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    },
+    "0x5E": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    },
+    "0x5F": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1"
+      ]
+    }
+  },
+  "extended": {
+    "0x80": {
+      "name": "diagnostic",
+      "fields": [
+        "status",
+        "code",
+        "value_0",
+        "value_1"
+      ]
+    },
+    "0x81": {
+      "name": "set_actor_render_state",
+      "fields": [
+        "mode",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "0x82": {
+      "name": "reload_actor",
+      "fields": [
+        "actor_key",
+        "resource_entry_index",
+        "resource_slot_id",
+        "resource_base"
+      ]
+    },
+    "0x83": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "unused_2",
+        "unused_3"
+      ]
+    },
+    "0x84": {
+      "name": "change_battle_entry",
+      "fields": [
+        "actor",
+        "animation",
+        "builtin_animation",
+        "sound"
+      ]
+    },
+    "0x85": {
+      "name": "change_scene",
+      "fields": [
+        "scene_id",
+        "object_id",
+        "audio",
+        "spawn_id"
+      ]
+    },
+    "0x86": {
+      "name": "set_text_macro",
+      "fields": [
+        "slot",
+        "resource_id",
+        "entry_index",
+        "character_limit"
+      ]
+    },
+    "0x87": {
+      "name": "actor_event",
+      "fields": [
+        "selector",
+        "actor",
+        "event_id",
+        "argument"
+      ]
+    },
+    "0x88": {
+      "name": "game_over",
+      "fields": [
+        "image_resource_index",
+        "music_resource_index",
+        "audio_clip_index",
+        "unused"
+      ]
+    },
+    "0x89": {
+      "name": "fade_sfx_volume",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "value",
+        "value_2"
+      ]
+    },
+    "0x8A": {
+      "name": "targeted_animation",
+      "fields": [
+        "actor",
+        "resource_index",
+        "target",
+        "unused"
+      ]
+    },
+    "0x8B": {
+      "name": "fade_color",
+      "fields": [
+        "red",
+        "green",
+        "blue",
+        "timer"
+      ]
+    },
+    "0x8C": {
+      "name": "revive_actor",
+      "fields": [
+        "actor",
+        "animation",
+        "effect",
+        "sound"
+      ]
+    },
+    "0x8D": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "unused_2",
+        "unused_3"
+      ]
+    },
+    "0x8E": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "unused_2",
+        "unused_3"
+      ]
+    },
+    "0x8F": {
+      "name": "nop",
+      "fields": [
+        "unused_0",
+        "unused_1",
+        "unused_2",
+        "unused_3"
+      ]
+    }
+  },
+  "owner_fields": {
+    "0x43": [
+      "actor"
+    ],
+    "0x45": [
+      "actor"
+    ],
+    "0x46": [
+      "first_actor",
+      "second_actor"
+    ],
+    "0x47": [
+      "actor"
+    ],
+    "0x48": [
+      "actor"
+    ],
+    "0x49": [
+      "actor"
+    ],
+    "0x4A": [
+      "actor"
+    ],
+    "0x4D": [
+      "actor"
+    ],
+    "0x4E": [
+      "actor"
+    ],
+    "0x50": [
+      "actor"
+    ],
+    "0x51": [
+      "first_actor",
+      "second_actor"
+    ],
+    "0x57": [
+      "actor"
+    ],
+    "0x5A": [
+      "actor"
+    ],
+    "0x84": [
+      "actor"
+    ],
+    "0x87": [
+      "actor"
+    ],
+    "0x8A": [
+      "actor",
+      "target"
+    ],
+    "0x8C": [
+      "actor"
+    ]
+  },
+  "calculations": [
+    "add",
+    "subtract",
+    "multiply",
+    "unsigned_divide",
+    "unsigned_remainder",
+    "bit_and",
+    "bit_or",
+    "bit_xor",
+    "random",
+    "unsigned_maximum",
+    "unsigned_minimum",
+    "unused"
+  ],
+  "field_commands": [
+    "clear_params",
+    "actor_status",
+    "script_party",
+    "end_interaction",
+    "set_fade",
+    "test_area",
+    "read_nibble_table",
+    "get_part_position",
+    "items",
+    "query_records",
+    "scroll_camera",
+    "award_land_artifacts",
+    "set_actor_position",
+    "set_render_state",
+    "script_pad_party",
+    "spawn_monster",
+    "get_actor_position"
+  ],
+  "misc_commands": {
+    "0x00": "return_to_title",
+    "0x01": "start_timed_panel",
+    "0x02": "set_game_flag",
+    "0x03": "stop_actor",
+    "0x04": "effect_animation_1",
+    "0x05": "effect_animation_0",
+    "0x06": "set_land_cleared",
+    "0x07": "restart_tile_animation",
+    "0x08": "finish_tile_animation",
+    "0x09": "stop_second_song",
+    "0x0A": "open_encyclopedia",
+    "0x0B": "menu",
+    "0x0C": "screen_sequence",
+    "0x0D": "create_item",
+    "0x0E": "play_second_song",
+    "0x0F": "make_land_available",
+    "0x10": "leave_party",
+    "0x11": "stop_actor_script",
+    "0x12": "get_item_count",
+    "0x13": "receive_item",
+    "0x14": "consume_item",
+    "0x15": "get_land_state",
+    "0x16": "toggle_actor_hidden",
+    "0x17": "turn_actor",
+    "0x18": "add_companion",
+    "0x19": "release_companion",
+    "0x1A": "set_script_only",
+    "0x1B": "start_interaction",
+    "0x1C": "restart_palette_animation",
+    "0x1D": "stop_palette_animation",
+    "0x1E": "restart_tint_animation",
+    "0x1F": "stop_tint_animation",
+    "0x20": "enable_node",
+    "0x21": "disable_node",
+    "0x22": "add_template_item",
+    "0x23": "select_golem_cell",
+    "0x24": "publish_golem_cell",
+    "0x25": "raise_companion_intensity",
+    "0x26": "discard_item",
+    "0x27": "stop_non_script_actors",
+    "0x28": "actor_loop_stub",
+    "0x29": "unlock_encyclopedia",
+    "0x2A": "open_carda",
+    "0x2B": "set_variable",
+    "0x2C": "clear_script_only",
+    "0x2D": "get_companion_status",
+    "0x2E": "rename_companion",
+    "0x2F": "pixel_lookup_2f",
+    "0x32": "unknown_32",
+    "0x33": "disable_pair_indicators",
+    "0x34": "find_faced_item",
+    "0x35": "sequence_0",
+    "0x36": "sequence_1",
+    "0x37": "show_timed_text",
+    "0x38": "defeat_actor",
+    "0x39": "receive_money",
+    "0x3A": "spend_money",
+    "0x3B": "set_current_land",
+    "0x3C": "advance_weekday",
+    "0x3D": "hide_actor_panels",
+    "0x3E": "open_shop",
+    "0x3F": "cache_inventory_values",
+    "0x40": "stop_owner_actor",
+    "0x41": "apply_region_effects",
+    "0x42": "fade_out",
+    "0x43": "pixel_lookup_43",
+    "0x44": "set_duel_mode",
+    "0x45": "stop_song",
+    "0x46": "audio_f1",
+    "0x47": "reset_party_level",
+    "0x48": "apply_region_level_ups",
+    "0x49": "unknown_49",
+    "0x4A": "wait",
+    "0x4B": "set_gosub_result",
+    "0x4C": "set_money",
+    "0x4D": "open_carda_scene",
+    "0x4E": "new_game"
+  }
+}

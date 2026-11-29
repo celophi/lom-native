@@ -30,6 +30,14 @@ extern "C"
     int lom_native_mod_disc_list(const char* folder, void (*found)(const char* path, void* context), void* context);
 
     /**
+     * @brief Find where one of FIELD's scene files is on the player's disc, by the scene's number, the one the game
+     *        loads it by.
+     * @param scene The scene's number, from 0.
+     * @return Its path on the disc, like "ANA/MAPINFO/INIT_MAP.IMG", or NULL for a number past the last scene.
+     */
+    const char* lom_native_mod_disc_scene_path(int scene);
+
+    /**
      * @brief Unpack a file the game keeps compressed on the disc, the way the
      *        game does when it streams one.
      * @param data The file, with its one-byte header.

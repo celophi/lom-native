@@ -547,7 +547,7 @@ extern "C"
     /** @brief Start the game's menu, deciding whether it's laid out as the Remaster's. */
     void lom_draw_menu_begin(void);
 
-    /** @brief End the game's menu. */
+    /** @brief End the game's menu, leaving the display where the field shows its frames. */
     void lom_draw_menu_end(void);
 
     /** @brief Start one of the menu's frames, wide or not. */

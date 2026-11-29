@@ -141,6 +141,53 @@ extern "C"
      */
     void lom_native_mod_options_prefer(const char* mod, const char* option, const char* choice);
 
+    /**
+     * @brief Make an option one a game keeps: a new game takes the choice it's
+     *        on, and that game goes on with it whatever F1 says later.
+     * @param index The option, from 0; one out of range is ignored.
+     */
+    void lom_native_mod_options_set_per_game(int index);
+
+    /**
+     * @brief Whether a game keeps an option's choice.
+     * @param index The option, from 0.
+     * @return 1 when it does, 0 when not or when the index is out of range.
+     */
+    int lom_native_mod_options_per_game(int index);
+
+    /**
+     * @brief Give the game being played its own choice for an option a game
+     *        keeps, or none, so the option goes back to what F1 says.
+     * @param index The option, from 0; one out of range is ignored.
+     * @param choice The choice, from 0, or -1 for none.
+     */
+    void lom_native_mod_options_set_game_choice(int index, int choice);
+
+    /**
+     * @brief The choice the game being played has for an option it keeps.
+     * @param index The option, from 0.
+     * @return The choice, from 0, or -1 when it has none or the index is out
+     *         of range.
+     */
+    int lom_native_mod_options_game_choice(int index);
+
+    /**
+     * @brief The choice that counts for an option right now: the game's own
+     *        for an option a game keeps, once a game has one, otherwise the
+     *        one it's on in F1.
+     * @param index The option, from 0.
+     * @return The choice, from 0, or -1 when the index is out of range.
+     */
+    int lom_native_mod_options_in_effect(int index);
+
+    /**
+     * @brief Find a loaded mod's option by its ids.
+     * @param mod The mod's id.
+     * @param option The option's id.
+     * @return Its index, or -1 when there's no such option.
+     */
+    int lom_native_mod_options_find(const char* mod, const char* option);
+
 #ifdef __cplusplus
 }
 #endif

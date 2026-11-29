@@ -1,0 +1,25 @@
+{
+  "id": "kept-old-api",
+  "name": "kept-old-api",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "game": "SLUS-01013",
+  "api": 5,
+  "options": [
+    {
+      "id": "x",
+      "name": "X",
+      "per_game": true,
+      "choices": [
+        {
+          "id": "a",
+          "name": "A"
+        },
+        {
+          "id": "b",
+          "name": "B"
+        }
+      ]
+    }
+  ]
+}

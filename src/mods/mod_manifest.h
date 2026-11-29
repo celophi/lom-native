@@ -10,7 +10,7 @@
 namespace lom::mods
 {
 
-constexpr int mod_api = 5;
+constexpr int mod_api = 6;
 
 constexpr int relations_api = 2;
 
@@ -19,6 +19,8 @@ constexpr int toggle_api = 3;
 constexpr int options_api = 4;
 
 constexpr int seed_api = 5;
+
+constexpr int per_game_api = 6;
 
 constexpr char manifest_name[] = "mod.json";
 
@@ -64,6 +66,8 @@ struct ModOption
     std::vector<ModChoice> choices;
 
     std::size_t default_choice = 0;
+
+    bool per_game = false;
 };
 
 struct ModManifest

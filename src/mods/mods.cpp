@@ -8,6 +8,7 @@
 #include "lom_native_switches.h"
 #include "lom/launcher/common/sha256.h"
 #include "mod_files_provider.h"
+#include "mod_edits.h"
 #include "mod_manifest.h"
 #include "mod_scripts.h"
 
@@ -76,6 +77,8 @@ bool s_has_seed_setting;
 std::uint32_t s_seed_setting;
 
 std::map<unsigned, std::uint32_t> s_game_seeds;
+
+std::map<unsigned, std::map<std::string, std::string>> s_game_choices;
 
 /**
  * @brief Find the mods folder: LOM_MODS_DIR, else the user data folder's mods.
@@ -317,7 +320,7 @@ void apply_switches()
 
         for (std::size_t i = 0; i < mod.manifest.options.size(); ++i)
         {
-            const int chosen = mod.options[i] < 0 ? -1 : lom_native_mod_options_chosen(mod.options[i]);
+            const int chosen = mod.options[i] < 0 ? -1 : lom_native_mod_options_in_effect(mod.options[i]);
             const ModOption& option = mod.manifest.options[i];
             const ModChoice& choice = option.choices[chosen < 0 ? option.default_choice : static_cast<std::size_t>(chosen)];
             switches.insert(switches.end(), choice.switches.begin(), choice.switches.end());
@@ -448,6 +451,63 @@ const LoadedMod* loaded(int index)
     return index >= 0 && index < static_cast<int>(s_loaded.size()) ? &s_loaded[index] : nullptr;
 }
 
+/**
+ * @brief The key an option's choice is kept under for a game: the mod's id and the option's.
+ * @param index The option.
+ * @return "mod:option".
+ */
+std::string choice_key(int index)
+{
+    return std::string(lom_native_mod_options_mod(index)) + ':' + lom_native_mod_options_id(index);
+}
+
+/**
+ * @brief Give a game its choices for the options a game keeps. It keeps the ones it already has, from earlier in
+ *        the session or from its save. An option it has none for, or whose choice the mod no longer has, takes the
+ *        one F1 is on now, and the game keeps that from then on. Then the switches are set again, since what counts
+ *        may have changed.
+ * @param game_id The game.
+ */
+void keep_game_choices(unsigned game_id)
+{
+    bool any = false;
+
+    for (int i = 0; i < lom_native_mod_options_count(); ++i)
+    {
+        if (!lom_native_mod_options_per_game(i))
+        {
+            continue;
+        }
+
+        std::map<std::string, std::string>& kept = s_game_choices[game_id];
+        const std::string key = choice_key(i);
+        const auto found = kept.find(key);
+        int choice = -1;
+
+        for (int j = 0; found != kept.end() && j < lom_native_mod_options_choice_count(i); ++j)
+        {
+            if (found->second == lom_native_mod_options_choice_id(i, j))
+            {
+                choice = j;
+            }
+        }
+
+        if (choice < 0)
+        {
+            choice = lom_native_mod_options_chosen(i);
+            kept[key] = lom_native_mod_options_choice_id(i, choice);
+        }
+
+        lom_native_mod_options_set_game_choice(i, choice);
+        any = true;
+    }
+
+    if (any)
+    {
+        apply_switches();
+    }
+}
+
 }
 
 }
@@ -516,6 +576,11 @@ int lom_native_mods_start(const char* game_serial)
                 lom_native_mod_options_add_choice(index, choice.id.c_str(), choice.name.c_str(), choice.description.c_str());
             }
 
+            if (option.per_game)
+            {
+                lom_native_mod_options_set_per_game(index);
+            }
+
             mod.options.push_back(index);
         }
     }
@@ -553,6 +618,7 @@ int lom_native_mods_start(const char* game_serial)
 
 void lom_native_mods_stop(void)
 {
+    lom::mods::mod_edits().clear_all();
     lom_native_switch_clear_mods();
     lom_native_mod_toggles_reset();
     lom_native_mod_options_reset();
@@ -566,6 +632,7 @@ void lom_native_mods_stop(void)
     s_has_seed_setting = false;
     s_seed_setting = 0;
     s_game_seeds.clear();
+    s_game_choices.clear();
     lom_native_mod_seed_reset();
 }
 
@@ -600,6 +667,9 @@ void lom_native_mods_game_start(unsigned game_id, uint32_t fallback_seed)
         std::fprintf(stderr, "[lom-native] mods: game %u starts with seed %u.\n", game_id, seed);
     }
 
+    keep_game_choices(game_id);
+    lom::mods::mod_edits().clear_all();
+
     if (s_scripted_count == 0)
     {
         return;
@@ -610,6 +680,12 @@ void lom_native_mods_game_start(unsigned game_id, uint32_t fallback_seed)
         if (listening(mod))
         {
             mod.scripts->game_start(has_seed ? &seed : nullptr);
+            const std::size_t edits = lom::mods::mod_edits().count(mod.manifest.id);
+
+            if (edits)
+            {
+                std::fprintf(stderr, "[lom-native] mods: %s plans %zu edit%s.\n", mod.manifest.id.c_str(), edits, edits == 1 ? "" : "s");
+            }
         }
     }
 }
@@ -625,7 +701,17 @@ int lom_native_mods_file_load(const char* path, unsigned char* data, int size)
 
     for (LoadedMod& mod : s_loaded)
     {
-        if (listening(mod) && mod.scripts->wants(LOM_MOD_HOOK_FILE_LOAD) && mod.scripts->file_load(path, data, size))
+        if (!listening(mod))
+        {
+            continue;
+        }
+
+        if (mod.scripts->apply_edits(path, data, size))
+        {
+            changed = 1;
+        }
+
+        if (mod.scripts->wants(LOM_MOD_HOOK_FILE_LOAD) && mod.scripts->file_load(path, data, size))
         {
             changed = 1;
         }
@@ -679,6 +765,65 @@ int lom_native_mods_save_seed(unsigned game_id, uint32_t* seed)
 
     *seed = known->second;
     return 1;
+}
+
+int lom_native_mods_save_choices(unsigned game_id, char* text, int size)
+{
+    const auto known = s_game_choices.find(game_id);
+
+    if (known == s_game_choices.end() || !text || size <= 0)
+    {
+        return 0;
+    }
+
+    std::string written;
+    std::size_t left_out = 0;
+
+    for (const auto& [key, choice] : known->second)
+    {
+        const std::string line = key + '=' + choice + '\n';
+
+        if (written.size() + line.size() > static_cast<std::size_t>(size))
+        {
+            left_out++;
+            continue;
+        }
+
+        written += line;
+    }
+
+    if (left_out)
+    {
+        std::fprintf(stderr, "[lom-native] mods: game %u's save has no room for %zu of the choices it keeps, so loading it gives those F1's choice.\n", game_id,
+                     left_out);
+    }
+
+    std::copy(written.begin(), written.end(), text);
+    return static_cast<int>(written.size());
+}
+
+void lom_native_mods_choices_loaded(unsigned game_id, const char* text, int length)
+{
+    std::map<std::string, std::string> kept;
+    std::istringstream input(std::string(text ? text : "", text && length > 0 ? static_cast<std::size_t>(length) : 0));
+
+    for (std::string line; std::getline(input, line);)
+    {
+        const std::size_t equals = line.find('=');
+
+        if (equals != std::string::npos && line.find(':') < equals)
+        {
+            kept[line.substr(0, equals)] = line.substr(equals + 1);
+        }
+    }
+
+    s_game_choices[game_id] = std::move(kept);
+}
+
+const char* lom_native_mods_option(const char* mod, const char* option)
+{
+    const int index = lom_native_mod_options_find(mod, option);
+    return index < 0 ? nullptr : lom_native_mod_options_choice_id(index, lom_native_mod_options_in_effect(index));
 }
 
 int lom_native_mods_count(void)

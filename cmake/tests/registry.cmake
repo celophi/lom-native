@@ -157,6 +157,23 @@ lom_add_test(NAME remaster-files TIER 0 NO_HEADLESS LABELS platform COMMAND lom-
 lom_add_test(NAME remaster-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-files-provider-contract)
 lom_add_test(NAME disc-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-disc-files-provider-contract)
 lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-mod-files-provider-contract)
+lom_add_test(NAME scene-file TIER 0 NO_HEADLESS LABELS mods COMMAND lom-scene-file-test)
+lom_add_test(NAME event-script TIER 0 NO_HEADLESS LABELS mods COMMAND lom-event-script-test)
+lom_add_test(NAME scene-facts TIER 0 NO_HEADLESS LABELS mods COMMAND lom-scene-facts-test)
+lom_add_test(NAME scene-resources TIER 0 NO_HEADLESS LABELS mods COMMAND lom-scene-resources-test)
+lom_add_test(NAME game-text TIER 0 NO_HEADLESS LABELS mods COMMAND lom-game-text-test)
+if(TARGET lom-scene-dump)
+    set(scene_discs @DISC@)
+    if(LOM_DISC_ROOT_JP)
+        list(APPEND scene_discs "${LOM_DISC_ROOT_JP}")
+    endif()
+    lom_add_test(NAME scene-decode TIER 0 KIND integration NO_HEADLESS TIMEOUT 600 LABELS mods
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/tools/scene_parity.py"
+            --dump $<TARGET_FILE:lom-scene-dump> ${scene_discs})
+    lom_add_test(NAME overlay-decode TIER 0 KIND integration NO_HEADLESS TIMEOUT 600 LABELS mods
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/tools/overlay_parity.py"
+            --dump $<TARGET_FILE:lom-overlay-dump> ${scene_discs})
+endif()
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
@@ -169,6 +186,8 @@ foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_li
 endforeach()
 lom_add_specifications(NAME remaster-screen-transition TIER 0 GPU LABELS remaster TARGET lom-remaster-screen-transition-specification
     SOURCE tests/behavior/remaster/screen_transition_specification.c)
+lom_add_specifications(NAME remaster-ring-menu-close TIER 0 GPU LABELS remaster TARGET lom-remaster-ring-menu-close-specification
+    SOURCE tests/behavior/remaster/ring_menu_close_specification.c)
 lom_add_specifications(NAME remaster-title-menu-jp TIER 0 LABELS remaster TARGET lom-remaster-title-menu-jp-specification
     SOURCE tests/behavior/remaster/title_menu_specification.c)
 lom_add_test(NAME remaster-movies TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-movies-integration)
@@ -182,7 +201,8 @@ foreach(case IN ITEMS record replay v4 old)
 endforeach()
 lom_add_test(NAME session-switches-unknown TIER 0 NO_HEADLESS EXPECT_EXIT 2 LABELS platform session
     COMMAND lom-session-switches-integration unknown)
-foreach(case IN ITEMS switches refused scripts dice api examples notices surface cards games relations toggles options api5 seeds files artifacts)
+foreach(case IN ITEMS switches refused scripts dice api examples notices surface cards games relations toggles options api5 seeds files artifacts
+        scenes game-data edits options-kept)
     lom_add_test(NAME mods-${case} TIER 0 NO_HEADLESS LABELS platform mods
         COMMAND lom-mods-specification ${case} "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods" "${CMAKE_CURRENT_SOURCE_DIR}/launcher/data/mods")
 endforeach()
@@ -236,6 +256,8 @@ if(TARGET lom-settings-store-specification)
 endif()
 
 lom_add_test(NAME cd-callback TIER 0 NO_HEADLESS COMMAND lom-cd-callback-integration @DISC@)
+lom_add_test(NAME mod-overlay-edits TIER 0 NO_HEADLESS LABELS mods
+    COMMAND lom-mod-overlay-edits-integration @DISC@ "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods/overlay-edits")
 lom_add_test(NAME cd TIER 0 COMMAND lom-cd-resource-integration @DISC@)
 foreach(target IN ITEMS lom-cd-stream-integration lom-overlay-integration lom-wmap-callback-tables-integration
         lom-akao-noise-opcodes-component lom-akao-stream-component lom-field-cd-wait-component

@@ -168,6 +168,14 @@ ModOptionView GameBackend::mod_option(int index) const
     view.choices = lom_native_mod_options_choice_count(index);
     view.choice = text(lom_native_mod_options_choice_name(index, view.chosen));
     view.choice_description = text(lom_native_mod_options_choice_description(index, view.chosen));
+    view.per_game = lom_native_mod_options_per_game(index) != 0;
+    const int game_choice = lom_native_mod_options_game_choice(index);
+
+    if (game_choice >= 0)
+    {
+        view.game_choice = text(lom_native_mod_options_choice_name(index, game_choice));
+    }
+
     return view;
 }
 

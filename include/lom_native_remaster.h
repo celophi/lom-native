@@ -686,7 +686,10 @@ extern "C"
      */
     void lom_remaster_menu_tab_xy(int column, int row, int* x, int* y);
 
-    /** @brief End the game's menu, back to the PS1's. */
+    /**
+     * @brief End the game's menu, back to the PS1's, and after the Remaster's
+     *        two-column layout show the field's places in VRAM again.
+     */
     void lom_remaster_menu_end(void);
 
     /** @brief Nonzero while the game's menu is laid out as the Remaster's, with its tabs in two columns. */

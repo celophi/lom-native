@@ -1,0 +1,25 @@
+{
+  "id": "kept-not-bool",
+  "name": "kept-not-bool",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "game": "SLUS-01013",
+  "api": 6,
+  "options": [
+    {
+      "id": "x",
+      "name": "X",
+      "per_game": "yes",
+      "choices": [
+        {
+          "id": "a",
+          "name": "A"
+        },
+        {
+          "id": "b",
+          "name": "B"
+        }
+      ]
+    }
+  ]
+}
