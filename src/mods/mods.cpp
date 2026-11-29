@@ -8,6 +8,7 @@
 #include "lom_native_switches.h"
 #include "lom/launcher/common/sha256.h"
 #include "mod_files_provider.h"
+#include "mod_edits.h"
 #include "mod_manifest.h"
 #include "mod_scripts.h"
 
@@ -553,6 +554,7 @@ int lom_native_mods_start(const char* game_serial)
 
 void lom_native_mods_stop(void)
 {
+    lom::mods::mod_edits().clear_all();
     lom_native_switch_clear_mods();
     lom_native_mod_toggles_reset();
     lom_native_mod_options_reset();
@@ -600,6 +602,8 @@ void lom_native_mods_game_start(unsigned game_id, uint32_t fallback_seed)
         std::fprintf(stderr, "[lom-native] mods: game %u starts with seed %u.\n", game_id, seed);
     }
 
+    lom::mods::mod_edits().clear_all();
+
     if (s_scripted_count == 0)
     {
         return;
@@ -610,6 +614,12 @@ void lom_native_mods_game_start(unsigned game_id, uint32_t fallback_seed)
         if (listening(mod))
         {
             mod.scripts->game_start(has_seed ? &seed : nullptr);
+            const std::size_t edits = lom::mods::mod_edits().count(mod.manifest.id);
+
+            if (edits)
+            {
+                std::fprintf(stderr, "[lom-native] mods: %s plans %zu edit%s.\n", mod.manifest.id.c_str(), edits, edits == 1 ? "" : "s");
+            }
         }
     }
 }
@@ -625,7 +635,17 @@ int lom_native_mods_file_load(const char* path, unsigned char* data, int size)
 
     for (LoadedMod& mod : s_loaded)
     {
-        if (listening(mod) && mod.scripts->wants(LOM_MOD_HOOK_FILE_LOAD) && mod.scripts->file_load(path, data, size))
+        if (!listening(mod))
+        {
+            continue;
+        }
+
+        if (mod.scripts->apply_edits(path, data, size))
+        {
+            changed = 1;
+        }
+
+        if (mod.scripts->wants(LOM_MOD_HOOK_FILE_LOAD) && mod.scripts->file_load(path, data, size))
         {
             changed = 1;
         }

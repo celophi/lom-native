@@ -154,6 +154,8 @@ The last two can change what the game does. Return `nil`, or nothing, to leave i
 | `lom.unpack(bytes)` | Unpacks a file the game keeps compressed on the disc, the way the game does. |
 | `lom.bytes(bytes)` | A copy of some bytes that you can change in place. See below. |
 | `lom.random(seed)` | A random number generator of your own. See Seeds below. |
+| `lom.edit(path, offset, size, value)` | Plans a change to a file, made each time the game reads it. Only in `game_start`. See Planning edits below. |
+| `lom.scenes` | Reads the game's scene files for you, and finds them by number. See Reading scene files below. |
 
 The calls that read or change the game (`money`, `add_money`, `spend_money`, `party` and `heal`) only work inside a hook, while the field is running. Calling one when a script first runs is an error.
 
@@ -208,6 +210,62 @@ end)
 `lom.random(seed)` makes a random number generator of your own, separate from the game's. `r:int(n)` gives a whole number from 1 to n, and `r:int(m, n)` from m to n. `r:float()` gives one from 0 up to 1. `r:shuffle(list)` shuffles a list in place and `r:pick(list)` gives one of its items. It's PCG32, and it'll stay PCG32, so a seed gives the same numbers on every computer and every version of lom-native.
 
 Moving things around can break the story. An event might need an artifact that's now somewhere you can't reach, or a door might lead somewhere you can't get out of. lom-native doesn't know the story's rules yet, so that's up to your mod.
+
+### Reading scene files
+
+Most of what a randomizer moves around is in the scene files, one for each of the game's 930 scenes: its chests and the people in it, and the event scripts that give items and artifacts and lead through doors. `lom.scenes` reads them for you, so you don't have to work out the format in Lua. It needs `"api": 6`.
+
+| Call | What it does |
+|---|---|
+| `lom.scenes.read(bytes)` | Reads a scene file into tables. Gives back `nil` and the reason for bytes that aren't one. |
+| `lom.scenes.path(number)` | Where a scene's file is on the disc, by the number the game uses for it (the one `scene_enter` gets), or `nil`. |
+| `lom.scenes.number(path)` | The other way round: a scene's number from its path, or `nil` for a file that isn't a scene. |
+| `lom.scenes.paths()` | Every scene's path, in order, so the first one is scene 0's. |
+| `lom.scenes.count` | How many scenes there are. |
+| `lom.scenes.layout_fields` | Where each field of a layout record is, from the record's start: `control`, `condition_variable`, `condition_minimum`, `condition_maximum`, `position`, `source`, `enabled_events` and `scripts`. |
+
+What `read` gives you is the file as it is, decoded but not interpreted, and everything in it has the offset it's at in the file, so you can change it with an edit:
+
+- `sections`: each part of the file by name (`layout`, `event_scripts`, `strings` and so on), with its `offset` and `size`.
+- `layout`: one table for each layout record, which is what puts an actor or a chest in the scene. Each has the record's `index` (from 0, the way the game counts them), its `offset`, and its fields: `control`, `kind`, `condition_variable`, `condition_minimum`, `condition_maximum`, `position`, `x`, `z`, `source`, `enabled_events` and `scripts`. `scripts` is a Lua list, so the format's slot 0 is `scripts[1]`.
+- `scripts`: the event scripts, decoded the way the game's event interpreter reads them. `scripts.instructions` is every instruction the scripts can reach, in file order. Each has its `offset`, `size`, `opcode` and `command`, like `"change_scene"`, and its `operands` by name. Each operand has its `value` (or the variable it names, as `reference`), how it's stored as `encoding`, and the `offset` and `size` of its bytes. Instructions also say where they can go next, as `successors`, and a switch has its `cases`.
+- Also under `scripts`: `entries` is the directory the game starts scripts from, `variables` is every variable the scripts name, `undecoded` is the bytes nothing reaches, and `diagnostics` says why anything that should have decoded didn't.
+
+```lua
+local scene = assert(lom.scenes.read(lom.disc_file(lom.scenes.path(16))))
+for _, instruction in ipairs(scene.scripts.instructions) do
+    if instruction.command == "change_scene" then
+        local to = instruction.operands.scene_id
+        lom.log("a door to scene", to.value, "stored at", to.offset)
+    end
+end
+```
+
+Reading every scene in `game_start` fits easily in its budget, and takes about 5 MB of your mod's memory at most, as long as you don't keep them all.
+
+The reading is the same code the port's own tests check against the repo's Python tools on every scene file of both discs. The names of things come from the format, and they only ever get added to, so a mod that uses them keeps working.
+
+### Planning edits
+
+`lom.edit` is the easier way to change the game's data. Rather than changing each file in `file_load`, you say in `game_start` what to change, and lom-native makes the change every time the game reads that file during the game. It needs `"api": 6`.
+
+This one changes slot 4 of the first layout record in the scene file for the main room of your home. For a chest, that slot is the item in it.
+
+```lua
+lom.on("game_start", function(seed)
+    local scene = assert(lom.scenes.read(lom.disc_file("ANA/MAPINFO/MHM_RM00.IMG")))
+    local record = scene.layout[1]
+    lom.edit("ANA/MAPINFO/MHM_RM00.IMG", record.offset + lom.scenes.layout_fields.scripts + 4 * 2, 2, 0x0021)
+end)
+```
+
+- `lom.edit(path, offset, size, value)` writes a number of 1, 2 or 4 bytes, little-endian. `lom.edit(path, offset, bytes)` writes the bytes of a string, for anything else.
+- Offsets are in the file as `file_load` gets it, which for the overlays in `BIN` is unpacked.
+- Edits only work in `game_start`. Each new game, or each save that's loaded, starts with none, so plan them again there every time.
+- Your own edits can go on top of each other, and the later one wins. If your edit touches bytes another mod already edited, your mod stops, and the log names the other mod. Each of you would only have done half of what you meant.
+- If an edit doesn't fit in the file when the game reads it, your mod stops and none of your edits to that file are made.
+- Your edits are made before your `file_load` hook sees the file. When your mod stops, or the player turns it off in F1, its edits aren't made any more.
+- The log says how many edits each mod planned.
 
 ### A switch in F1
 
@@ -265,13 +323,14 @@ These four need `"api": 2`. A mod that uses them with `"api": 1` is refused, so 
 
 ### The mod API version
 
-`api` says which mod API your mod was made for. Each new version of the API only adds things, so a mod made for an older one keeps working. A mod that asks for a newer one than the lom-native it's on gets refused, with a note that it needs a newer lom-native. Right now there are five:
+`api` says which mod API your mod was made for. Each new version of the API only adds things, so a mod made for an older one keeps working. A mod that asks for a newer one than the lom-native it's on gets refused, with a note that it needs a newer lom-native. Right now there are six:
 
 - `1`: switches, scripts, the first four hooks and the first ten lom calls above.
 - `2`: also `requires`, `optional`, `incompatible` and `load_after`.
 - `3`: also `in_game_toggle`.
 - `4`: also `options`.
 - `5`: also `seed`, the `game_start`, `file_load` and `artifact_award` hooks, and `lom.game`, `lom.seed`, `lom.disc_file`, `lom.disc_files`, `lom.unpack`, `lom.bytes` and `lom.random`.
+- `6`: also `lom.edit` and `lom.scenes`.
 
 Use the lowest one that has everything your mod needs.
 

@@ -10,7 +10,7 @@
 namespace lom::mods
 {
 
-constexpr int mod_api = 5;
+constexpr int mod_api = 6;
 
 constexpr int relations_api = 2;
 

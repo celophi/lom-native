@@ -141,14 +141,61 @@ static const std::set<std::string> s_api_4 = grown(s_api_3, {"mod.json options"}
 static const std::set<std::string> s_api_5 = grown(s_api_4, {"lom.game", "lom.seed", "lom.disc_file", "lom.disc_files", "lom.unpack", "lom.bytes", "lom.random",
                                                              "hook game_start", "hook file_load", "hook artifact_award", "mod.json seed"});
 
-static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}};
+static const std::set<std::string> s_api_6 = grown(s_api_5, {"lom.edit", "lom.scenes.read", "lom.scenes.path", "lom.scenes.number", "lom.scenes.paths",
+                                                             "lom.scenes.count", "lom.scenes.layout_fields"});
+
+static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}, {6, s_api_6}};
+
+/**
+ * @brief A small scene file: its header, one layout record placing a chest-like actor, and an event script that writes
+ *        a variable and then changes scene.
+ * @return The file's bytes.
+ */
+static std::string scene_file()
+{
+    std::string file(108, '\0');
+    const auto put = [&file](std::size_t at, std::uint32_t value, int width)
+    {
+        for (int i = 0; i < width; ++i)
+        {
+            file[at + i] = static_cast<char>((value >> (i * 8)) & 0xFFu);
+        }
+    };
+    put(0, 0x28, 4);
+    put(4, 0x5C, 4);
+
+    for (int section = 2; section < 10; ++section)
+    {
+        put(section * 4, 0x6C, 4);
+    }
+
+    put(0x28, 1, 4);
+    put(0x2C, 0x70, 4);
+    put(0x30, 0x1234, 2);
+    put(0x32, 1, 1);
+    put(0x33, 2, 1);
+    put(0x34, 0x00050064, 4);
+    put(0x38, 5, 2);
+
+    for (int slot = 0; slot < 16; ++slot)
+    {
+        put(0x3C + slot * 2, slot == 0 ? 0x8000 : slot == 4 ? 0x21 : 0xFFFF, 2);
+    }
+
+    const unsigned char scripts[] = {0x02, 0x00, 0x1B, 0x01, 0x34, 0x12, 0x05, 0x85, 0x01, 0x00, 0x02, 0x01, 0x03, 0x04, 0x09, 0x00};
+    file.replace(0x5C, sizeof(scripts), reinterpret_cast<const char*>(scripts), sizeof(scripts));
+    return file;
+}
 
 static const std::map<std::string, std::string> s_disc = {
     {"ANA/INFO_BON/C.IMG", "CCCC"},
     {"ANA/MAPINFO/A.IMG", "ABCDEFGH"},
     {"ANA/MAPINFO/B.IMG", "BBBB"},
+    {"ANA/MAPINFO/S.IMG", scene_file()},
     {"BIN/PACKED.BIN", "packed:unpacked"},
 };
+
+static const char* const s_scene_paths[] = {"ANA/MAPINFO/S.IMG", "ANA/MAPINFO/A.IMG"};
 
 static int s_money = 1000;
 
@@ -283,6 +330,16 @@ extern "C"
         }
 
         return count ? 0 : -1;
+    }
+
+    /**
+     * @brief The test's disc: its two scenes, S.IMG and A.IMG.
+     * @param scene The scene's number.
+     * @return Its path, or NULL past the last.
+     */
+    const char* lom_native_mod_disc_scene_path(int scene)
+    {
+        return scene >= 0 && scene < 2 ? s_scene_paths[scene] : nullptr;
     }
 
     /**
@@ -928,6 +985,51 @@ static int artifacts()
     return 0;
 }
 
+/**
+ * @brief Check lom.scenes: the scenes' paths by number and back, and a scene file read into tables with each value's
+ *        offset, all checked by the mod's own script, which stops the mod if one is wrong.
+ * @return 0. A failed check stops the test.
+ */
+static int scenes()
+{
+    CHECK(load("scenes") == 1);
+    CHECK_DETAIL(lom_native_mods_running(0), notice_about("reader") >= 0 ? lom_native_notice_detail(notice_about("reader")) : "");
+    lom_native_mods_stop();
+    return 0;
+}
+
+/**
+ * @brief Check lom.edit: edits are only planned in game_start and made as the file loads, without a file_load hook; a
+ *        mod's later edit goes on top of its own earlier one; a mod whose edit overlaps another mod's stops, and none of
+ *        its edits are made; a mod whose edit doesn't fit in the file stops when it loads, leaving the file as it was;
+ *        and the next game forgets the last one's edits.
+ * @return 0. A failed check stops the test.
+ */
+static int edits()
+{
+    CHECK(load("edits") == 3);
+    unsigned char a[] = {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'};
+    CHECK(lom_native_mods_file_load("ANA/MAPINFO/A.IMG", a, 8) == 0);
+
+    lom_native_mods_game_start(1, 0);
+    CHECK_DETAIL(lom_native_mods_running(index_of("planner")), notice_about("planner") >= 0 ? lom_native_notice_detail(notice_about("planner")) : "");
+    CHECK(!lom_native_mods_running(index_of("clasher")) && lom_native_mods_running(index_of("late")));
+    CHECK(std::strstr(lom_native_notice_detail(notice_about("clasher")), "overlaps one planner made at 0x2") != nullptr);
+    CHECK(lom_native_mods_file_load("ANA/MAPINFO/A.IMG", a, 8) == 1);
+    CHECK(std::memcmp(a, "AB\xEF\xBE" "EX\xFFH", 8) == 0);
+
+    unsigned char b[] = {'B', 'B', 'B', 'B'};
+    CHECK(lom_native_mods_file_load("ANA/MAPINFO/B.IMG", b, 4) == 0 && std::memcmp(b, "BBBB", 4) == 0);
+    CHECK(!lom_native_mods_running(index_of("late")));
+    CHECK(std::strstr(lom_native_notice_detail(notice_about("late")), "past the end of the file, which has 4") != nullptr);
+
+    lom_native_mods_game_start(2, 0);
+    std::memcpy(a, "ABCDEFGH", 8);
+    CHECK(lom_native_mods_file_load("ANA/MAPINFO/A.IMG", a, 8) == 0 && std::memcmp(a, "ABCDEFGH", 8) == 0);
+    lom_native_mods_stop();
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     CHECK(argc == 4);
@@ -937,7 +1039,7 @@ int main(int argc, char** argv)
         {"switches", switches},   {"refused", refused},     {"scripts", scripts}, {"dice", dice},   {"api", api},
         {"examples", examples},   {"notices", notices},     {"surface", surface}, {"cards", cards}, {"games", games},
         {"relations", relations}, {"toggles", toggles},     {"options", options}, {"api5", api5},   {"seeds", seeds},
-        {"files", files},         {"artifacts", artifacts},
+        {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"edits", edits},
     };
     const auto found = cases.find(argv[1]);
 

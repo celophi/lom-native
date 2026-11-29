@@ -68,6 +68,16 @@ class ModScripts
     bool file_load(const char* path, unsigned char* data, int size);
 
     /**
+     * @brief Make the edits the mod planned in game_start to a file the game has read. An edit that doesn't fit in
+     *        the file stops the mod, and none of its edits to the file are made.
+     * @param path The file's path on the disc.
+     * @param data Its bytes, changed in place.
+     * @param size How many.
+     * @return True when the edits changed it.
+     */
+    bool apply_edits(const char* path, unsigned char* data, int size);
+
+    /**
      * @brief Run the mod's hooks for a value the game is about to use, each
      *        getting the one before's answer. Returning nothing keeps it; an
      *        answer outside the range stops the mod.
@@ -182,6 +192,8 @@ class ModScripts
     bool stopped_ = false;
 
     bool in_hook_ = false;
+
+    bool planning_ = false;
 
     int scene_ = -1;
 

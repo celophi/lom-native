@@ -1,4 +1,4 @@
-assert(lom.api == 5)
+assert(lom.api >= 5)
 assert(lom.game() == "SLUS-01013")
 assert(lom.seed() == nil, "a mod that doesn't ask for a seed got one")
 
@@ -9,8 +9,9 @@ for _, path in ipairs({"../secret", "/etc/passwd", "ANA//A.IMG", "ANA/./A.IMG", 
 end
 
 local files = lom.disc_files("ANA")
-assert(#files == 3 and files[1] == "ANA/INFO_BON/C.IMG" and files[2] == "ANA/MAPINFO/A.IMG" and files[3] == "ANA/MAPINFO/B.IMG")
-assert(#lom.disc_files() == 4 and #lom.disc_files("") == 4)
+assert(#files == 4 and files[1] == "ANA/INFO_BON/C.IMG" and files[2] == "ANA/MAPINFO/A.IMG" and files[3] == "ANA/MAPINFO/B.IMG")
+assert(files[4] == "ANA/MAPINFO/S.IMG")
+assert(#lom.disc_files() == 5 and #lom.disc_files("") == 5)
 assert(lom.disc_files("NOPE") == nil)
 assert(not pcall(lom.disc_files, "../"))
 assert(lom.unpack(lom.disc_file("BIN/PACKED.BIN")) == "unpacked")

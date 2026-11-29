@@ -1220,6 +1220,11 @@ static int mod_path_allowed(const char* path, int empty_allowed)
     }
 }
 
+const char* lom_native_mod_disc_scene_path(int scene)
+{
+    return scene >= 0 && scene <= 0xFFFF - CD_RES_FIELD_SCENE_BASE ? find_resource_relative_path(CD_RES_FIELD_SCENE_BASE + scene) : NULL;
+}
+
 unsigned char* lom_native_mod_disc_read(const char* path, size_t* size)
 {
     char full[LOM_NATIVE_CD_PATH_MAX];
