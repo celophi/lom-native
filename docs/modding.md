@@ -156,6 +156,7 @@ The last two can change what the game does. Return `nil`, or nothing, to leave i
 | `lom.random(seed)` | A random number generator of your own. See Seeds below. |
 | `lom.edit(path, offset, size, value)` | Plans a change to a file, made each time the game reads it. Only in `game_start`. See Planning edits below. |
 | `lom.scenes` | Reads the game's scene files for you, and finds them by number. See Reading scene files below. |
+| `lom.overlay`, `lom.items`, `lom.text` | Read tables from the game's code files, its items' names and kinds, and its text. See Tables, items and text below. |
 
 The calls that read or change the game (`money`, `add_money`, `spend_money`, `party` and `heal`) only work inside a hook, while the field is running. Calling one when a script first runs is an error.
 
@@ -213,12 +214,12 @@ Moving things around can break the story. An event might need an artifact that's
 
 ### Reading scene files
 
-Most of what a randomizer moves around is in the scene files, one for each of the game's 930 scenes: its chests and the people in it, and the event scripts that give items and artifacts and lead through doors. `lom.scenes` reads them for you, so you don't have to work out the format in Lua. It needs `"api": 6`.
+Most of what a randomizer moves around is in the scene files, one for each of the game's 930 scenes: its chests and the people in it, the event scripts that give items and artifacts and lead through doors, its monsters and what they drop, and its shops. `lom.scenes` reads them for you, so you don't have to work out the format in Lua. It needs `"api": 6`.
 
 | Call | What it does |
 |---|---|
 | `lom.scenes.read(bytes)` | Reads a scene file into tables. Gives back `nil` and the reason for bytes that aren't one. |
-| `lom.scenes.facts(bytes)` | Only a scene's `chests`, `doors` and `artifacts` (see below), without everything else `read` gives. Much smaller, for reading every scene. |
+| `lom.scenes.facts(bytes)` | Only a scene's `chests`, `doors`, `artifacts`, `monsters`, `rewards` and `shops` (see below), without everything else `read` gives. Much smaller, for reading every scene. |
 | `lom.scenes.path(number)` | Where a scene's file is on the disc, by the number the game uses for it (the one `scene_enter` gets), or `nil`. |
 | `lom.scenes.number(path)` | The other way round: a scene's number from its path, or `nil` for a file that isn't a scene. |
 | `lom.scenes.paths()` | Every scene's path, in order, so the first one is scene 0's. |
@@ -228,6 +229,7 @@ Most of what a randomizer moves around is in the scene files, one for each of th
 What `read` gives you is the file as it is, decoded but not interpreted, and everything in it has the offset it's at in the file, so you can change it with an edit:
 
 - `sections`: each part of the file by name (`layout`, `event_scripts`, `strings` and so on), with its `offset` and `size`.
+- `resources`: the scene's resources, like its monsters, shop lists and text, in the order they're in the file. Each has its `offset`, `size`, the `id` it starts with (`nil` for an empty one), its `kind`, like `"battle"` or `"shop_lists"` (`"unknown"` for an id nothing knows yet), and the `slots` of the resource directory that point at it, counted from 0. Two slots can share one.
 - `layout`: one table for each layout record, which is what puts an actor or a chest in the scene. Each has the record's `index` (from 0, the way the game counts them), its `offset`, and its fields: `control`, `kind`, `condition_variable`, `condition_minimum`, `condition_maximum`, `position`, `x`, `z`, `source`, `enabled_events` and `scripts`. `scripts` is a Lua list, so the format's slot 0 is `scripts[1]`.
 - `scripts`: the event scripts, decoded the way the game's event interpreter reads them. `scripts.instructions` is every instruction the scripts can reach, in file order. Each has its `offset`, `size`, `opcode` and `command`, like `"change_scene"`, and its `operands` by name. Each operand has its `value` (or the variable it names, as `reference`), how it's stored as `encoding`, and the `offset` and `size` of its bytes. Instructions also say where they can go next, as `successors`, and a switch has its `cases`.
 - Also under `scripts`: `entries` is the directory the game starts scripts from, `variables` is every variable the scripts name, `undecoded` is the bytes nothing reaches, and `diagnostics` says why anything that should have decoded didn't.
@@ -237,6 +239,36 @@ It also works out what the scene means for a randomizer, and these come from `lo
 - `chests`: each of the game's common chests. Each has its layout `record` (from 0), the record's `offset`, `x` and `z`, and what it holds as `contents`, which is also `item` or, for a chest of lucre, `money`. `contents_at` is where that is, to edit it. `chest_id` is the chest's own number: the same chest can be placed in more than one version of a room, and opening it in one empties it in all of them. `kind` is `"loot"` when one of the chest's scripts hands over what's in it, or `"quest"` when none does and an event decides what happens. `reward` is `"item"` or `"money"` for loot. `givers` are the offsets of the instructions that hand it over.
 - `doors`: every instruction that changes scene. `scene` is where it leads, `battle` is whether it's a way into a fight, and `spawn` is where you come in. `scene_id` is the scene with the battle flag, as it's stored. Each one's bytes are at `scene_at`, `spawn_at`, `object_at` and `audio_at`. Many doors store a spawn of 0 or 1 without any bytes for it, and then `spawn_at.size` is 0, so it can't be changed by an edit. `entries` are the directory entries whose scripts reach the door.
 - `artifacts`: every instruction that makes a land's artifact available, with the `land`, where it's stored as `land_at`, and the `entries` that reach it. The `artifact_award` hook is the easier way to swap artifacts, since it also covers the ones the game gives in code.
+- `monsters`: the monsters in the scene's battle resource. Each has its `index` (from 0), `offset`, `size`, `id` and `name`, which is only there when it's plain ASCII, like on the US disc. `name_at` is where the name's bytes are, and `lom.text` turns them into text on either disc. Every scene has its own copy of its monsters, so a Rabite's drops are in each scene that has a Rabite. To change what a monster drops everywhere, change it in each one, matching on `name` or `id`.
+- Each monster has eight `drops`, its drop slots. Each has its `slot` (from 0), the `offset` of its two bytes (the `handler`, then its `value`), and `kind`, which says what the handler does:
+  - `"inventory_item"`: drops the item `item`, stored at `item_at`. This is the one most randomizers want.
+  - `"template_item"`: drops a whole item record, the `reward` (one of the scene's `rewards`) whose key is the monster's `id` times 16 plus the drop's value. The key is `key`.
+  - `"experience_and_money"`: scatters `experience_pickups` and `money_pickups`.
+  - `"restore"`: leaves a restore, a big one with a `half_restore_chance` out of 256.
+  - `"no_drop"`: nothing.
+
+  When a monster's beaten the game picks one slot: the first half the time, the second a quarter of the time, and so on, and the last slot taking part gets whatever's left. How many slots take part grows with the monster's level, so the later slots are the rare drops.
+- `rewards`: the item records `template_item` drops hand over, each under a `key`, stored at `key_at`. `item_at` is the whole 64-byte item record, and `name` is its name when it's plain ASCII.
+- `shops`: the scene's shop lists, which is what a shopkeeper sells. Each has its `index` (from 0, the way the scripts number them), `offset`, `count` and `items`. Each item is a 4-byte word at `offset`: the `item`, whether it's `generated`, and its `price`. `item_at` is the item's own byte. A generated item is one of the scene's item templates, which is how the equipment shops sell their materials, and `template_at` is where that template's 64-byte record is. `opened_by` are the `open_shop` instructions that open the list, each with its `offset`, `opcode` and `price_scale`, stored at `price_scale_at`.
+
+  Every shop on both discs is opened by opcode `0x4F` with a price scale of 16, and with that opcode you pay the price times the scale divided by 8, so twice the price. For a generated item it works the price out from the template instead, and the stored price does nothing.
+
+This one logs every item a monster can drop, scene by scene.
+
+```lua
+for _, path in ipairs(lom.scenes.paths()) do
+    local facts = lom.scenes.facts(lom.disc_file(path))
+    for _, monster in ipairs(facts and facts.monsters or {}) do
+        for _, drop in ipairs(monster.drops) do
+            if drop.kind == "inventory_item" then
+                lom.log(path, monster.name or monster.id, "drops item", drop.item, "stored at", drop.item_at.offset)
+            end
+        end
+    end
+end
+```
+
+And this one finds the doors in a scene from its instructions, which is what `doors` does for you.
 
 ```lua
 local scene = assert(lom.scenes.read(lom.disc_file(lom.scenes.path(16))))
@@ -251,6 +283,57 @@ end
 Reading every scene in `game_start` fits easily in its budget, and takes about 5 MB of your mod's memory at most, as long as you don't keep them all.
 
 The reading is the same code the port's own tests check against the repo's Python tools on every scene file of both discs. The names of things come from the format, and they only ever get added to, so a mod that uses them keeps working.
+
+### Tables, items and text
+
+Some of what a randomizer changes isn't in the scene files but in the game's code files in `BIN`, which the game unpacks as it loads them. These need `"api": 6` too.
+
+`lom.overlay.table(name)` reads one of the game's tables there, by a name I picked for mods, so it keeps working when the code's own names change. `lom.overlay.names` lists them:
+
+| Name | In | What it is |
+|---|---|---|
+| `monster_levels` | `BIN/FIELD.BIN` | The monsters' level for each rank, 64 of them. The rank is one and a half times the lands you've placed, or how far the land is from home, depending on the fight. Each entry has a `level`. |
+| `drop_slots` | `BIN/FIELD.BIN` | The last drop slot that can come up when a monster's beaten, counting from 0, for each 16 levels (1 to 15, 16 to 31, and so on). Each entry has a `last_slot`. Raise it and rarer drops come up sooner. |
+| `land_essences` | `BIN/WMAP.BIN` | Each of the 64 lands' eight `essences` levels, a list, and its `flags`. |
+
+A table has its `path`, the `offset` and `size` of the whole table, its `count`, `entry_size` and `entries`. Each entry has its `index` (from 0), its `offset` and its values. `fields` says where each value is from the start of an entry, with its `offset`, `size` and `count`. It's what the disc has, before any mod's edits. Offsets are in the file unpacked, which is what `lom.edit` and `file_load` use, and they're different on the two discs, so always take them from the table.
+
+```lua
+lom.on("game_start", function(seed)
+    local levels = assert(lom.overlay.table("monster_levels"))
+    for _, entry in ipairs(levels.entries) do
+        lom.edit(levels.path, entry.offset, 1, math.min(99, entry.level * 2))
+    end
+end)
+```
+
+With Japanese balance on, the North American game takes its monster levels from the Japanese version's numbers instead, so a change to `monster_levels` does nothing there.
+
+`lom.items.list()` gives you all 256 items the game has, the ones chests, drops and shops give by number. Each has its `id` (from 0), `name`, `kind` and `name_at`, where its name is in `lom.items.path`. Call it once and keep what it gives you, since it reads FIELD each time. The kinds follow the game's own lists, and `lom.items.kinds` has each one's `first` and `last` id:
+
+| Kind | Ids | What they are |
+|---|---|---|
+| `material` | 0 to 63 | What weapons, armor and instruments are made of: metals, woods, hides, scales, bones, fabrics and stones |
+| `coin` | 64 to 79 | The elemental coins |
+| `stone` | 80 to 87 | The element stones and crystals |
+| `seed` | 88 to 95 | Seeds |
+| `produce` | 96 to 132 | Fruit and vegetables, which also color equipment |
+| `meat` | 133 to 143 | Meat |
+| `secondary` | 144 to 255 | Everything else tempering uses: claws, eyes, feathers, oils, breaths, powders and so on |
+
+Not every id is a real item. Some are spares the game never gives, which repeat another's name (there are six Orihalcon and twelve Mercury) or are `"----------"`, so leave those out of anything you hand out.
+
+`lom.text(bytes, offset, size)` turns the game's text into UTF-8, like a name from a scene file. It reads up to the 0 that ends it; `offset` (from 0) and `size` say where in `bytes` to look, and default to all of it. On the US disc letters are themselves and its shorthand codes are their words; on the Japanese disc each code goes through the game's own character chart, so names come out in Japanese. Anything else, like a control code, comes out in braces as hex, like `{01}`.
+
+```lua
+local path = lom.scenes.path(420)
+local file = lom.disc_file(path)
+for _, monster in ipairs(lom.scenes.facts(file).monsters) do
+    lom.log(lom.text(file, monster.name_at.offset, monster.name_at.size))
+end
+```
+
+These are checked the same way as the scene files: on both discs, against the repo's Python tools, and by a test that plans edits from these offsets and checks the game's own tables change when FIELD and WMAP load.
 
 ### Planning edits
 
@@ -375,7 +458,7 @@ These four need `"api": 2`. A mod that uses them with `"api": 1` is refused, so 
 - `3`: also `in_game_toggle`.
 - `4`: also `options`.
 - `5`: also `seed`, the `game_start`, `file_load` and `artifact_award` hooks, and `lom.game`, `lom.seed`, `lom.disc_file`, `lom.disc_files`, `lom.unpack`, `lom.bytes` and `lom.random`.
-- `6`: also `lom.edit` and `lom.scenes`, with the chests, doors and artifacts in a scene.
+- `6`: also `lom.edit` and `lom.scenes`, with the chests, doors, artifacts, monsters and their drops, and shops in a scene, and `lom.overlay`, `lom.items` and `lom.text`.
 
 Use the lowest one that has everything your mod needs.
 

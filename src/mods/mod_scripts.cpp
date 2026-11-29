@@ -1,8 +1,12 @@
 #include "mod_scripts.h"
+#include "api/items_api.h"
+#include "api/overlay_api.h"
 #include "api/scenes_api.h"
+#include "api/text_api.h"
 #include "mod_edits.h"
 #include "mod_files_provider.h"
 #include "mod_manifest.h"
+#include "overlay_tables.h"
 #include "lom_native_mod_disc.h"
 #include "lom_native_mod_game.h"
 #include "lom_native_mod_seed.h"
@@ -1165,9 +1169,9 @@ std::vector<std::string> ModScripts::api_surface()
         }
     }
 
-    for (const std::string& name : scenes_api_surface())
+    for (const auto& surface : {scenes_api_surface(), overlay_api_surface(), items_api_surface(), text_api_surface()})
     {
-        names.push_back(name);
+        names.insert(names.end(), surface.begin(), surface.end());
     }
 
     for (const char* hook : hook_names)
@@ -1293,6 +1297,13 @@ bool ModScripts::open_sandbox()
     lua_setfield(state_, -2, "api");
     push_scenes_api(state_);
     lua_setfield(state_, -2, "scenes");
+    const int game = lom_game_from_serial(game_.c_str()) == LOM_GAME_JP ? LOM_GAME_JP : LOM_GAME_US;
+    push_overlay_api(state_, game);
+    lua_setfield(state_, -2, "overlay");
+    push_items_api(state_, game);
+    lua_setfield(state_, -2, "items");
+    push_text_api(state_, game);
+    lua_setfield(state_, -2, "text");
     lua_setglobal(state_, "lom");
     lua_sethook(state_, ScriptApi::count, LUA_MASKCOUNT, instructions_per_check);
     return true;

@@ -342,6 +342,92 @@ static int find_doors_and_artifacts(Builder* b)
     return ok;
 }
 
+/**
+ * @brief Find the scene's shop openers: every open_shop instruction, with the list it opens when the script stores
+ *        the list's index rather than reading it from a variable.
+ * @param b The builder.
+ * @return 1, or 0 if there was no memory.
+ */
+static int find_shop_openers(Builder* b)
+{
+    LomSceneFacts* facts = b->facts;
+    const LomEventScripts* scripts = b->scripts;
+
+    facts->shop_openers = malloc((scripts->instruction_count ? scripts->instruction_count : 1) * sizeof(LomShopOpener));
+
+    if (!facts->shop_openers)
+    {
+        return 0;
+    }
+
+    for (uint32_t i = 0; i < scripts->instruction_count; ++i)
+    {
+        const LomEventInstruction* instruction = &scripts->instructions[i];
+
+        if (strcmp(instruction->command, "open_shop") != 0)
+        {
+            continue;
+        }
+
+        LomShopOpener* opener = &facts->shop_openers[facts->shop_opener_count++];
+        opener->offset = instruction->offset;
+        opener->opcode = instruction->opcode;
+        copy_operand(scripts, instruction, "list_index", &opener->list_index);
+        copy_operand(scripts, instruction, "price_scale", &opener->price_scale);
+        opener->list = LOM_SHOP_NO_LIST;
+
+        if (opener->list_index.flags & LOM_OPERAND_HAS_VALUE && opener->list_index.value >= 0 &&
+            (uint32_t)opener->list_index.value < facts->shops.list_count)
+        {
+            opener->list = (uint32_t)opener->list_index.value;
+        }
+    }
+
+    return 1;
+}
+
+/**
+ * @brief Read the resources the scene's monsters and shops come from: the battle resource, the shop lists and the
+ *        item templates the game finds, each the first of its kind in the resource directory.
+ * @param data The scene file.
+ * @param header Its header.
+ * @param facts Gets the resources, the battle, the shop lists and where the item templates are.
+ * @return NULL, or what's wrong with one of them.
+ */
+static const char* read_resources(const uint8_t* data, const LomSceneHeader* header, LomSceneFacts* facts)
+{
+    const char* error = lom_scene_resources_read(data, header, &facts->resources);
+
+    if (error)
+    {
+        return error;
+    }
+
+    const LomSceneResource* battle = lom_scene_resource_find(&facts->resources, LOM_RESOURCE_BATTLE);
+
+    if (battle && (error = lom_battle_read(data, battle, &facts->battle)) != NULL)
+    {
+        return error;
+    }
+
+    const LomSceneResource* shops = lom_scene_resource_find(&facts->resources, LOM_RESOURCE_SHOP_LISTS);
+
+    if (shops && (error = lom_shop_lists_read(data, shops, &facts->shops)) != NULL)
+    {
+        return error;
+    }
+
+    const LomSceneResource* templates = lom_scene_resource_find(&facts->resources, LOM_RESOURCE_ITEM_TEMPLATES);
+
+    if (templates)
+    {
+        facts->item_templates_offset = templates->offset;
+        return lom_item_templates_count(data, templates, &facts->item_template_count);
+    }
+
+    return NULL;
+}
+
 const char* lom_scene_facts_read(const uint8_t* data, const LomSceneHeader* header, const LomEventScripts* scripts, LomSceneFacts* facts)
 {
     uint32_t records = 0;
@@ -379,7 +465,20 @@ const char* lom_scene_facts_read(const uint8_t* data, const LomSceneHeader* head
     ok = ok && find_doors_and_artifacts(&b);
     free(b.reached);
     free(b.stack);
-    return ok ? NULL : "out of memory";
+
+    if (!ok)
+    {
+        return "out of memory";
+    }
+
+    error = read_resources(data, header, facts);
+
+    if (error)
+    {
+        return error;
+    }
+
+    return find_shop_openers(&b) ? NULL : "out of memory";
 }
 
 void lom_scene_facts_free(LomSceneFacts* facts)
@@ -388,5 +487,9 @@ void lom_scene_facts_free(LomSceneFacts* facts)
     free(facts->doors);
     free(facts->artifacts);
     free(facts->list);
+    free(facts->shop_openers);
+    lom_scene_resources_free(&facts->resources);
+    lom_battle_free(&facts->battle);
+    lom_shop_lists_free(&facts->shops);
     memset(facts, 0, sizeof(*facts));
 }

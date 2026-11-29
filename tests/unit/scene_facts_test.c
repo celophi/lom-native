@@ -7,7 +7,9 @@
 
 #define RECORDS 3
 #define LAYOUT_END (LOM_SCENE_HEADER_SIZE + 4 + RECORDS * LOM_LAYOUT_RECORD_SIZE)
-#define FILE_SIZE (LAYOUT_END + sizeof(s_scripts))
+#define RES (LAYOUT_END + sizeof(s_scripts))
+#define RES_SIZE 120
+#define FILE_SIZE (RES + RES_SIZE)
 #define RECORD(index) (LOM_SCENE_HEADER_SIZE + 4 + (index) * LOM_LAYOUT_RECORD_SIZE)
 
 static const uint8_t s_scripts[] = {
@@ -16,7 +18,7 @@ static const uint8_t s_scripts[] = {
     0x40, 0x84, 0x20, 0xC0, 0x0C, 0x01, 0x02, 0xFF, 0x10, 0x00, 0x08, 0x40,
     0x40, 0xE0, 0x0C, 0x01, 0x02, 0xFF, 0x10, 0x00, 0x09, 0x40, 0x50, 0xE0, 0x00,
     0x44, 0x30, 0x13, 0x40, 0xE0, 0x00,
-    0x44, 0x00, 0x0F, 0x0D, 0x00,
+    0x44, 0x00, 0x0F, 0x0D, 0x4F, 0x00, 0x00, 0x10, 0x00,
 };
 
 static uint8_t s_file[FILE_SIZE];
@@ -63,9 +65,30 @@ static void put_chest(int index, uint16_t events)
 }
 
 /**
- * @brief Build the scene: a loot chest, the same chest with its touch switched off, an actor that isn't a chest, and
+ * @brief Write the scene's resources: a battle resource with no monsters, a shop lists resource with one list of
+ *        two entries, and item templates with one record.
+ */
+static void put_resources(void)
+{
+    put(RES + 0, 12, 4);
+    put(RES + 4, 32, 4);
+    put(RES + 8, 52, 4);
+    put(RES + 12, LOM_RESOURCE_BATTLE, 4);
+    put(RES + 16, 12, 4);
+    put(RES + 20, 16, 4);
+    put(RES + 32, 0xAAAA000Au, 4);
+    put(RES + 36, 8, 4);
+    put(RES + 40, 2, 4);
+    put(RES + 44, 0x21 | 100u << 9, 4);
+    put(RES + 48, 0 | 1u << 8 | 50u << 9, 4);
+    put(RES + 52, LOM_RESOURCE_ITEM_TEMPLATES | 1u << 16, 4);
+}
+
+/**
+ * @brief Build the scene: a loot chest, the same chest with its touch switched off, an actor that isn't a chest,
  *        scripts with a door into a battle, the chest's initializer, the script that hands its item over and one
- *        that makes land 13's artifact available. Then decode it and work out its facts.
+ *        that makes land 13's artifact available and opens shop list 0, and its resources. Then decode it and work
+ *        out its facts.
  */
 static void build_and_read(void)
 {
@@ -75,10 +98,11 @@ static void build_and_read(void)
 
     for (int section = 2; section < LOM_SCENE_SECTION_COUNT; ++section)
     {
-        put((size_t)section * 4, (uint32_t)FILE_SIZE, 4);
+        put((size_t)section * 4, (uint32_t)(section <= LOM_SCENE_RECORDS ? RES : FILE_SIZE), 4);
     }
 
     put(LOM_SCENE_HEADER_SIZE, RECORDS, 4);
+    put_resources();
     put_chest(0, 0x8001);
     put_chest(1, 0x8000);
     put_chest(2, 0x8001);
@@ -141,6 +165,51 @@ static void finds_the_artifact(void)
 }
 
 /**
+ * @brief Check the shop: its list from the shop lists resource, the open_shop instruction that opens it with its
+ *        price scale, the item templates its generated entry picks from, and the battle resource the game uses.
+ */
+static void finds_the_shop(void)
+{
+    CHECK(s_facts.resources.resource_count == 3);
+    CHECK(s_facts.battle.offset == RES + 12 && s_facts.battle.monster_count == 0 && s_facts.battle.reward_count == 0);
+    CHECK(s_facts.shops.list_count == 1 && s_facts.shops.lists[0].offset == RES + 40 && s_facts.shops.lists[0].count == 2);
+    CHECK(s_facts.item_templates_offset == RES + 52 && s_facts.item_template_count == 1);
+    CHECK(s_facts.shop_opener_count == 1);
+
+    const LomShopOpener* opener = &s_facts.shop_openers[0];
+    CHECK(opener->offset == LAYOUT_END + 51 && opener->opcode == 0x4F && opener->list == 0);
+    CHECK(opener->list_index.value == 0 && opener->list_index.offset == LAYOUT_END + 53 && opener->list_index.size == 1);
+    CHECK(opener->price_scale.value == 16 && opener->price_scale.offset == LAYOUT_END + 54 && opener->price_scale.size == 1);
+}
+
+/**
+ * @brief Check facts are refused when a resource they come from doesn't decode, and that an opener for a list the
+ *        shop lists haven't got opens none.
+ */
+static void refuses_broken_resources(void)
+{
+    LomSceneFacts facts;
+
+    put(RES + 36, 6, 4);
+    const char* error = lom_scene_facts_read(s_file, &s_header, &s_events, &facts);
+    CHECK_DETAIL(error && strcmp(error, "invalid shop directory size") == 0, error ? error : "no error");
+    lom_scene_facts_free(&facts);
+    put(RES + 36, 8, 4);
+
+    put(RES + 16, 8, 4);
+    error = lom_scene_facts_read(s_file, &s_header, &s_events, &facts);
+    CHECK_DETAIL(error && strcmp(error, "invalid battle table offsets") == 0, error ? error : "no error");
+    lom_scene_facts_free(&facts);
+    put(RES + 16, 12, 4);
+
+    put(RES + 4, 52, 4);
+    CHECK(lom_scene_facts_read(s_file, &s_header, &s_events, &facts) == NULL);
+    CHECK(facts.shops.list_count == 0 && facts.shop_opener_count == 1 && facts.shop_openers[0].list == LOM_SHOP_NO_LIST);
+    lom_scene_facts_free(&facts);
+    put(RES + 4, 32, 4);
+}
+
+/**
  * @brief Check a chest whose initializer isn't the chest's own, or whose script slot points past the directory, isn't
  *        taken for one.
  */
@@ -191,6 +260,8 @@ int main(void)
     finds_the_chests();
     finds_the_door();
     finds_the_artifact();
+    finds_the_shop();
+    refuses_broken_resources();
     refuses_what_isnt_a_chest();
     lom_scene_facts_free(&s_facts);
     lom_event_scripts_free(&s_events);

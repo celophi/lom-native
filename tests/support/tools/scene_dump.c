@@ -215,10 +215,146 @@ static void print_list(const LomSceneFacts* facts, uint32_t first, uint32_t coun
 }
 
 /**
- * @brief Print a scene's facts: its chests, doors and artifacts.
+ * @brief Print a scene's resource directory: each resource as [offset, size, id, kind, slots].
+ * @param resources The resources.
+ */
+static void print_resources(const LomSceneResources* resources)
+{
+    printf("[");
+
+    for (uint32_t i = 0; i < resources->resource_count; ++i)
+    {
+        const LomSceneResource* resource = &resources->resources[i];
+        printf("%s[%u,%u,", i ? "," : "", resource->offset, resource->size);
+        print_number(resource->id != LOM_RESOURCE_EMPTY, resource->id);
+        printf(",");
+        print_string(lom_resource_kind_name(resource->id));
+        printf(",[");
+        int first = 1;
+
+        for (uint32_t slot = 0; slot < resources->slot_count; ++slot)
+        {
+            if (resources->slots[slot].resource == i)
+            {
+                printf("%s%u", first ? "" : ",", slot);
+                first = 0;
+            }
+        }
+
+        printf("]]");
+    }
+
+    printf("]");
+}
+
+/**
+ * @brief Print a name stored in the game's text when it's plain ASCII, or JSON's null.
+ * @param bytes Where it starts.
+ * @param size How many bytes it can take.
+ */
+static void print_name(const uint8_t* bytes, uint32_t size)
+{
+    char name[LOM_MONSTER_NAME_SIZE + 1];
+    print_string(size <= LOM_MONSTER_NAME_SIZE && lom_ascii_name(bytes, size, name) ? name : NULL);
+}
+
+/**
+ * @brief Print the battle resource's monsters as [offset, size, id, name, action count, drops], each drop
+ *        [handler, value, reward], and its rewards as [offset, key, name].
+ * @param data The scene file.
+ * @param battle The battle resource.
+ */
+static void print_battle(const uint8_t* data, const LomBattle* battle)
+{
+    printf(",\"monsters\":[");
+
+    for (uint32_t i = 0; i < battle->monster_count; ++i)
+    {
+        const LomMonster* monster = &battle->monsters[i];
+        printf("%s[%u,%u,%u,", i ? "," : "", monster->offset, monster->size, monster->id);
+        print_name(data + monster->offset, LOM_MONSTER_NAME_SIZE);
+        printf(",%d,[", monster->action_count);
+
+        for (int slot = 0; slot < LOM_MONSTER_DROP_SLOTS; ++slot)
+        {
+            const LomMonsterDrop* drop = &monster->drops[slot];
+            const int32_t reward = drop->handler == LOM_DROP_TEMPLATE_ITEM ? lom_battle_reward_for(battle, monster, drop->value) : -1;
+            printf("%s[%u,%u,", slot ? "," : "", drop->handler, drop->value);
+            print_number(reward >= 0, reward);
+            printf("]");
+        }
+
+        printf("]]");
+    }
+
+    printf("],\"rewards\":[");
+
+    for (uint32_t i = 0; i < battle->reward_count; ++i)
+    {
+        const LomBattleReward* reward = &battle->rewards[i];
+        printf("%s[%u,%u,", i ? "," : "", reward->offset, reward->key);
+        print_name(data + reward->offset + 4, LOM_REWARD_NAME_SIZE);
+        printf("]");
+    }
+
+    printf("]");
+}
+
+/**
+ * @brief Print the shop lists as [offset, count, entries], each entry [offset, word], the shop openers as
+ *        [offset, opcode, list index, price scale, list], and the item templates as [offset, count] or null.
  * @param facts The facts.
  */
-static void print_facts(const LomSceneFacts* facts)
+static void print_shops(const LomSceneFacts* facts)
+{
+    printf(",\"shops\":[");
+
+    for (uint32_t i = 0; i < facts->shops.list_count; ++i)
+    {
+        const LomShopList* list = &facts->shops.lists[i];
+        printf("%s[%u,%u,[", i ? "," : "", list->offset, list->count);
+
+        for (uint32_t j = 0; j < list->count; ++j)
+        {
+            const LomShopEntry* entry = &facts->shops.entries[list->first_entry + j];
+            printf("%s[%u,%u]", j ? "," : "", entry->offset, entry->word);
+        }
+
+        printf("]]");
+    }
+
+    printf("],\"shop_openers\":[");
+
+    for (uint32_t i = 0; i < facts->shop_opener_count; ++i)
+    {
+        const LomShopOpener* opener = &facts->shop_openers[i];
+        printf("%s[%u,%u,", i ? "," : "", opener->offset, opener->opcode);
+        print_fact_operand(&opener->list_index);
+        printf(",");
+        print_fact_operand(&opener->price_scale);
+        printf(",");
+        print_number(opener->list != LOM_SHOP_NO_LIST, opener->list);
+        printf("]");
+    }
+
+    printf("],\"item_templates\":");
+
+    if (lom_scene_resource_find(&facts->resources, LOM_RESOURCE_ITEM_TEMPLATES))
+    {
+        printf("[%u,%u]", facts->item_templates_offset, facts->item_template_count);
+    }
+    else
+    {
+        fputs("null", stdout);
+    }
+}
+
+/**
+ * @brief Print a scene's facts: its chests, doors, artifacts, monsters, rewards and shops.
+ * @param data The scene file.
+ * @param facts The facts.
+ */
+static void print_facts(const uint8_t* data, const LomSceneFacts* facts)
 {
     static const char* const kinds[] = {"quest", "loot"};
     static const char* const rewards[] = {NULL, "item", "money", "mixed"};
@@ -266,12 +402,15 @@ static void print_facts(const LomSceneFacts* facts)
         printf("]");
     }
 
-    printf("]}");
+    printf("]");
+    print_battle(data, &facts->battle);
+    print_shops(facts);
+    printf("}");
 }
 
 /**
- * @brief Decode one scene file and print it as one line of JSON: its sections, layout records and event scripts, or
- *        the error each part of it stopped at.
+ * @brief Decode one scene file and print it as one line of JSON: its sections, layout records, resource directory,
+ *        event scripts and facts, or the error each part of it stopped at.
  * @param path The file.
  * @return 0, or 1 if it couldn't be read.
  */
@@ -330,9 +469,17 @@ static int dump(const char* path)
             printf("]");
         }
 
+        LomSceneResources resources;
+        error = lom_scene_resources_read(data, &header, &resources);
+        printf("],\"resources_error\":");
+        print_string(error);
+        printf(",\"resources\":");
+        print_resources(&resources);
+        lom_scene_resources_free(&resources);
+
         LomEventScripts scripts;
         error = lom_event_scripts_read(data, &header, &scripts);
-        printf("],\"scripts_error\":");
+        printf(",\"scripts_error\":");
         print_string(error);
         printf(",\"scripts\":");
 
@@ -359,7 +506,7 @@ static int dump(const char* path)
             }
             else
             {
-                print_facts(&facts);
+                print_facts(data, &facts);
             }
 
             lom_scene_facts_free(&facts);

@@ -4,6 +4,7 @@
 #include "lom_native_mod_disc.h"
 #include "scene_facts.h"
 #include "scene_file.h"
+#include "scene_resources.h"
 
 extern "C"
 {
@@ -388,7 +389,209 @@ void set_list(lua_State* state, const char* name, const LomSceneFacts& facts, st
 }
 
 /**
- * @brief Set the chests, doors and artifacts fields on the table on top of the stack.
+ * @brief Set a name field to a name stored in the game's text, when it's plain ASCII, as the US disc's are.
+ * @param state The state.
+ * @param bytes Where the name starts.
+ * @param size How many bytes it can take.
+ */
+void set_name(lua_State* state, const std::uint8_t* bytes, std::uint32_t size)
+{
+    char name[LOM_MONSTER_NAME_SIZE + 1];
+
+    if (size <= LOM_MONSTER_NAME_SIZE && lom_ascii_name(bytes, size, name))
+    {
+        set_string(state, "name", name);
+    }
+}
+
+/**
+ * @brief Push one of a monster's drop slots: where its two bytes are, the handler and its value, and what they mean.
+ *        A template_item drop's reward is the same table as the one in the facts' rewards.
+ * @param state The state, with the rewards table at rewards.
+ * @param scene The decoded scene.
+ * @param monster The monster.
+ * @param slot Which slot.
+ * @param rewards Where the rewards table is on the stack.
+ */
+void push_drop(lua_State* state, const Scene& scene, const LomMonster& monster, int slot, int rewards)
+{
+    const LomMonsterDrop& drop = monster.drops[slot];
+    const std::uint32_t offset = monster.offset + LOM_MONSTER_DROPS_AT + slot * 2;
+
+    lua_createtable(state, 0, 8);
+    set_integer(state, "slot", slot);
+    set_integer(state, "offset", offset);
+    set_integer(state, "handler", drop.handler);
+    set_integer(state, "value", drop.value);
+    set_string(state, "kind", lom_drop_handler_name(drop.handler));
+
+    switch (drop.handler)
+    {
+    case LOM_DROP_EXPERIENCE_AND_MONEY:
+        set_integer(state, "experience_pickups", drop.value >> 4);
+        set_integer(state, "money_pickups", drop.value & 0xF);
+        break;
+    case LOM_DROP_RESTORE:
+        set_integer(state, "half_restore_chance", drop.value);
+        break;
+    case LOM_DROP_INVENTORY_ITEM:
+        set_integer(state, "item", drop.value);
+        push_span(state, offset + 1, 1);
+        lua_setfield(state, -2, "item_at");
+        break;
+    case LOM_DROP_TEMPLATE_ITEM:
+    {
+        set_integer(state, "key", monster.id * LOM_MONSTER_REWARD_KEYS + drop.value);
+        const std::int32_t reward = lom_battle_reward_for(&scene.facts.battle, &monster, drop.value);
+
+        if (reward >= 0)
+        {
+            lua_rawgeti(state, rewards, reward + 1);
+            lua_setfield(state, -2, "reward");
+        }
+
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+/**
+ * @brief Set the monsters and rewards fields on the table on top of the stack: the battle resource's monster
+ *        templates with their drops, and the item records their template_item drops hand over.
+ * @param state The state.
+ * @param scene The decoded scene.
+ */
+void set_battle(lua_State* state, const Scene& scene)
+{
+    const LomBattle& battle = scene.facts.battle;
+
+    lua_createtable(state, static_cast<int>(battle.reward_count), 0);
+    const int rewards = lua_gettop(state);
+
+    for (std::uint32_t i = 0; i < battle.reward_count; ++i)
+    {
+        const LomBattleReward& reward = battle.rewards[i];
+        lua_createtable(state, 0, 6);
+        set_integer(state, "index", i);
+        set_integer(state, "offset", reward.offset);
+        set_integer(state, "key", reward.key);
+        push_span(state, reward.offset, 4);
+        lua_setfield(state, -2, "key_at");
+        push_span(state, reward.offset + 4, LOM_ITEM_RECORD_SIZE);
+        lua_setfield(state, -2, "item_at");
+        set_name(state, scene.data + reward.offset + 4, LOM_REWARD_NAME_SIZE);
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_createtable(state, static_cast<int>(battle.monster_count), 0);
+
+    for (std::uint32_t i = 0; i < battle.monster_count; ++i)
+    {
+        const LomMonster& monster = battle.monsters[i];
+        lua_createtable(state, 0, 8);
+        set_integer(state, "index", i);
+        set_integer(state, "offset", monster.offset);
+        set_integer(state, "size", monster.size);
+        set_integer(state, "id", monster.id);
+        set_name(state, scene.data + monster.offset, LOM_MONSTER_NAME_SIZE);
+        push_span(state, monster.offset, LOM_MONSTER_NAME_SIZE);
+        lua_setfield(state, -2, "name_at");
+        lua_createtable(state, LOM_MONSTER_DROP_SLOTS, 0);
+
+        for (int slot = 0; slot < LOM_MONSTER_DROP_SLOTS; ++slot)
+        {
+            push_drop(state, scene, monster, slot, rewards);
+            lua_rawseti(state, -2, slot + 1);
+        }
+
+        lua_setfield(state, -2, "drops");
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -3, "monsters");
+    lua_setfield(state, -2, "rewards");
+}
+
+/**
+ * @brief Set the shops field on the table on top of the stack: each shop list, what it sells, and the open_shop
+ *        instructions that open it.
+ * @param state The state.
+ * @param scene The decoded scene.
+ */
+void set_shops(lua_State* state, const Scene& scene)
+{
+    const LomSceneFacts& facts = scene.facts;
+    const LomShopLists& shops = facts.shops;
+
+    lua_createtable(state, static_cast<int>(shops.list_count), 0);
+
+    for (std::uint32_t i = 0; i < shops.list_count; ++i)
+    {
+        const LomShopList& list = shops.lists[i];
+        lua_createtable(state, 0, 6);
+        set_integer(state, "index", i);
+        set_integer(state, "offset", list.offset);
+        set_integer(state, "count", list.count);
+        lua_createtable(state, static_cast<int>(list.count), 0);
+
+        for (std::uint32_t j = 0; j < list.count; ++j)
+        {
+            const LomShopEntry& entry = shops.entries[list.first_entry + j];
+            const std::uint32_t item = LOM_SHOP_ENTRY_ITEM(entry.word);
+            const bool generated = LOM_SHOP_ENTRY_GENERATED(entry.word);
+            lua_createtable(state, 0, 9);
+            set_integer(state, "index", j);
+            set_integer(state, "offset", entry.offset);
+            set_integer(state, "size", 4);
+            set_integer(state, "word", entry.word);
+            set_integer(state, "item", item);
+            lua_pushboolean(state, generated);
+            lua_setfield(state, -2, "generated");
+            set_integer(state, "price", LOM_SHOP_ENTRY_PRICE(entry.word));
+            push_span(state, entry.offset, 1);
+            lua_setfield(state, -2, "item_at");
+
+            if (generated && item < facts.item_template_count)
+            {
+                push_span(state, facts.item_templates_offset + 4 + item * LOM_ITEM_RECORD_SIZE, LOM_ITEM_RECORD_SIZE);
+                lua_setfield(state, -2, "template_at");
+            }
+
+            lua_rawseti(state, -2, j + 1);
+        }
+
+        lua_setfield(state, -2, "items");
+        lua_newtable(state);
+        int opened = 0;
+
+        for (std::uint32_t j = 0; j < facts.shop_opener_count; ++j)
+        {
+            const LomShopOpener& opener = facts.shop_openers[j];
+
+            if (opener.list != i)
+            {
+                continue;
+            }
+
+            lua_createtable(state, 0, 4);
+            set_integer(state, "offset", opener.offset);
+            set_integer(state, "opcode", opener.opcode);
+            set_value(state, "price_scale", opener.price_scale);
+            set_at(state, "price_scale_at", opener.price_scale);
+            lua_rawseti(state, -2, ++opened);
+        }
+
+        lua_setfield(state, -2, "opened_by");
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -2, "shops");
+}
+
+/**
+ * @brief Set the chests, doors, artifacts, monsters, rewards and shops fields on the table on top of the stack.
  * @param state The state.
  * @param scene The decoded scene.
  */
@@ -473,6 +676,48 @@ void set_facts(lua_State* state, const Scene& scene)
     }
 
     lua_setfield(state, -2, "artifacts");
+    set_battle(state, scene);
+    set_shops(state, scene);
+}
+
+/**
+ * @brief Push a scene's resource directory: each resource in file order, with its offset, size, the id it starts
+ *        with and its kind, and the directory slots that point at it, counted from 0.
+ * @param state The state.
+ * @param resources The resources.
+ */
+void push_resources(lua_State* state, const LomSceneResources& resources)
+{
+    lua_createtable(state, static_cast<int>(resources.resource_count), 0);
+
+    for (std::uint32_t i = 0; i < resources.resource_count; ++i)
+    {
+        const LomSceneResource& resource = resources.resources[i];
+        lua_createtable(state, 0, 5);
+        set_integer(state, "offset", resource.offset);
+        set_integer(state, "size", resource.size);
+
+        if (resource.id != LOM_RESOURCE_EMPTY)
+        {
+            set_integer(state, "id", resource.id);
+        }
+
+        set_string(state, "kind", lom_resource_kind_name(resource.id));
+        lua_newtable(state);
+        int slots = 0;
+
+        for (std::uint32_t slot = 0; slot < resources.slot_count; ++slot)
+        {
+            if (resources.slots[slot].resource == i)
+            {
+                lua_pushinteger(state, slot);
+                lua_rawseti(state, -2, ++slots);
+            }
+        }
+
+        lua_setfield(state, -2, "slots");
+        lua_rawseti(state, -2, i + 1);
+    }
 }
 
 /**
@@ -504,6 +749,8 @@ int push_scene(lua_State* state)
     }
 
     lua_setfield(state, -2, "sections");
+    push_resources(state, scene.facts.resources);
+    lua_setfield(state, -2, "resources");
     lua_createtable(state, static_cast<int>(scene.layout_count), 0);
 
     for (std::uint32_t i = 0; i < scene.layout_count; ++i)
@@ -544,7 +791,7 @@ int push_scene(lua_State* state)
 /**
  * @brief Decode a scene file and push it as Lua tables, all of it or only its facts.
  * @param state The state, with the file's bytes first.
- * @param whole Whether to push all of it, or only its chests, doors and artifacts.
+ * @param whole Whether to push all of it, or only its facts.
  * @return 1: the scene, or 2: nil and why it isn't a scene file this can read.
  */
 int decode(lua_State* state, bool whole)
@@ -595,8 +842,8 @@ int decode(lua_State* state, bool whole)
 }
 
 /**
- * @brief lom.scenes.read(bytes): decode a scene file: its sections, its layout records, its event scripts and its
- *        chests, doors and artifacts, every value with the offset it's at in the file.
+ * @brief lom.scenes.read(bytes): decode a scene file: its sections, its resource directory, its layout records, its
+ *        event scripts and its facts, every value with the offset it's at in the file.
  * @param state The state.
  * @return 1: the scene, or 2: nil and why it isn't a scene file this can read.
  */
@@ -606,8 +853,8 @@ int read(lua_State* state)
 }
 
 /**
- * @brief lom.scenes.facts(bytes): only a scene file's chests, doors and artifacts, which is all most randomizers
- *        need, without the tables for every instruction.
+ * @brief lom.scenes.facts(bytes): only a scene file's chests, doors, artifacts, monsters, rewards and shops, which
+ *        is all most randomizers need, without the tables for every instruction.
  * @param state The state.
  * @return 1: the facts, or 2: nil and why it isn't a scene file this can read.
  */

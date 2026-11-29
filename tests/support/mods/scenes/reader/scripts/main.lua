@@ -8,9 +8,16 @@ assert(#paths == 2 and paths[1] == "ANA/MAPINFO/S.IMG" and paths[2] == "ANA/MAPI
 assert(lom.scenes.layout_fields.scripts == 16 and lom.scenes.layout_fields.position == 8)
 
 local scene = assert(lom.scenes.read(lom.disc_file("ANA/MAPINFO/S.IMG")))
-assert(scene.size == 108 and scene.sections.layout.offset == 0x28 and scene.sections.layout.size == 52)
+assert(scene.size == 384 and scene.sections.layout.offset == 0x28 and scene.sections.layout.size == 52)
 assert(scene.sections.event_scripts.offset == 0x5C and scene.sections.event_scripts.size == 16)
-assert(scene.sections.group_bounds.size == 0)
+assert(scene.sections.group_bounds.size == 0 and scene.sections.records.offset == 0x6C and scene.sections.records.size == 276)
+
+assert(#scene.resources == 3)
+local battle = scene.resources[1]
+assert(battle.offset == 0x6C + 12 and battle.size == 176 and battle.id == 1 and battle.kind == "battle")
+assert(#battle.slots == 1 and battle.slots[1] == 0)
+assert(scene.resources[2].kind == "shop_lists" and scene.resources[2].id == 10)
+assert(scene.resources[3].kind == "item_templates" and scene.resources[3].slots[1] == 2)
 
 assert(#scene.layout == 1)
 local record = scene.layout[1]
@@ -51,7 +58,33 @@ assert(exit.spawn == 9 and exit.spawn_at.offset == 0x6A and exit.spawn_at.size =
 assert(exit.object == 3 and exit.audio == 4)
 assert(#exit.entries == 1 and exit.entries[1] == 0)
 
+assert(#scene.monsters == 1 and #scene.rewards == 1)
+local rabite = scene.monsters[1]
+assert(rabite.index == 0 and rabite.offset == 0x6C + 32 and rabite.size == 84 and rabite.id == 3 and rabite.name == "RABITE")
+assert(rabite.name_at.offset == rabite.offset and rabite.name_at.size == 21 and #rabite.drops == 8)
+local pickups, item, template, restore, none = rabite.drops[1], rabite.drops[2], rabite.drops[3], rabite.drops[4], rabite.drops[5]
+assert(pickups.slot == 0 and pickups.kind == "experience_and_money" and pickups.experience_pickups == 1 and pickups.money_pickups == 2)
+assert(item.kind == "inventory_item" and item.item == 0x25 and item.offset == rabite.offset + 0x42)
+assert(item.item_at.offset == rabite.offset + 0x43 and item.item_at.size == 1)
+assert(template.kind == "template_item" and template.value == 1 and template.key == 49 and template.reward == scene.rewards[1])
+assert(restore.kind == "restore" and restore.half_restore_chance == 0x80)
+assert(none.kind == "no_drop" and none.slot == 4 and none.handler == 4 and none.item == nil)
+local claw = scene.rewards[1]
+assert(claw.index == 0 and claw.offset == 0x6C + 12 + 108 and claw.key == 49 and claw.name == "CLAW")
+assert(claw.key_at.offset == claw.offset and claw.key_at.size == 4 and claw.item_at.offset == claw.offset + 4 and claw.item_at.size == 64)
+
+assert(#scene.shops == 1)
+local shop = scene.shops[1]
+assert(shop.index == 0 and shop.offset == 0x6C + 196 and shop.count == 2 and #shop.items == 2 and #shop.opened_by == 0)
+local bought, made = shop.items[1], shop.items[2]
+assert(bought.index == 0 and bought.item == 0x21 and bought.generated == false and bought.price == 100 and bought.word == 0x21 + 100 * 512)
+assert(bought.offset == shop.offset + 4 and bought.size == 4 and bought.item_at.offset == bought.offset and bought.item_at.size == 1)
+assert(bought.template_at == nil)
+assert(made.item == 0 and made.generated and made.price == 50)
+assert(made.template_at.offset == 0x6C + 208 + 4 and made.template_at.size == 64)
+
 local facts = assert(lom.scenes.facts(lom.disc_file("ANA/MAPINFO/S.IMG")))
+assert(facts.resources == nil and #facts.monsters == 1 and facts.monsters[1].drops[3].reward == facts.rewards[1] and #facts.shops == 1)
 assert(facts.scripts == nil and facts.layout == nil and #facts.doors == 1 and facts.doors[1].spawn_at.offset == 0x6A)
 assert(lom.scenes.facts("ABCDEFGH") == nil)
 

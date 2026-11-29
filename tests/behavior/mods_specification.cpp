@@ -10,6 +10,7 @@
 #include "../../src/mods/mod_files_provider.h"
 #include "../../src/mods/mod_manifest.h"
 #include "../../src/mods/mod_scripts.h"
+#include "../../src/data/overlay_tables.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 #include "../support/lom_check.h"
 #include "../support/platform/lom_test_posix.h"
 
@@ -142,18 +144,20 @@ static const std::set<std::string> s_api_5 = grown(s_api_4, {"lom.game", "lom.se
                                                              "hook game_start", "hook file_load", "hook artifact_award", "mod.json seed"});
 
 static const std::set<std::string> s_api_6 = grown(s_api_5, {"lom.edit", "lom.scenes.read", "lom.scenes.facts", "lom.scenes.path", "lom.scenes.number", "lom.scenes.paths",
-                                                             "lom.scenes.count", "lom.scenes.layout_fields"});
+                                                             "lom.scenes.count", "lom.scenes.layout_fields", "lom.overlay.table", "lom.overlay.names",
+                                                             "lom.items.list", "lom.items.count", "lom.items.path", "lom.items.kinds", "lom.text"});
 
 static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}, {6, s_api_6}};
 
 /**
- * @brief A small scene file: its header, one layout record placing a chest-like actor, and an event script that writes
- *        a variable and then changes scene.
+ * @brief A small scene file: its header, one layout record placing a chest-like actor, an event script that writes
+ *        a variable and then changes scene, and its resources: a battle resource with RABITE and the reward its
+ *        template_item drop hands over, a shop list selling item 0x21 and item template 0, and that template.
  * @return The file's bytes.
  */
 static std::string scene_file()
 {
-    std::string file(108, '\0');
+    std::string file(384, '\0');
     const auto put = [&file](std::size_t at, std::uint32_t value, int width)
     {
         for (int i = 0; i < width; ++i)
@@ -166,7 +170,7 @@ static std::string scene_file()
 
     for (int section = 2; section < 10; ++section)
     {
-        put(section * 4, 0x6C, 4);
+        put(section * 4, section <= 4 ? 0x6C : 384, 4);
     }
 
     put(0x28, 1, 4);
@@ -184,15 +188,171 @@ static std::string scene_file()
 
     const unsigned char scripts[] = {0x02, 0x00, 0x1B, 0x01, 0x34, 0x12, 0x05, 0x85, 0x01, 0x00, 0x02, 0x01, 0x03, 0x04, 0x09, 0x00};
     file.replace(0x5C, sizeof(scripts), reinterpret_cast<const char*>(scripts), sizeof(scripts));
+
+    const std::size_t resources = 0x6C;
+    const std::size_t battle = resources + 12;
+    const std::size_t monster = battle + 20;
+    const std::size_t rewards = battle + 104;
+    const std::size_t shop = battle + 176;
+    const std::size_t items = shop + 20;
+    put(resources, 12, 4);
+    put(resources + 4, 188, 4);
+    put(resources + 8, 208, 4);
+    put(battle, 1, 4);
+    put(battle + 4, 12, 4);
+    put(battle + 8, 104, 4);
+    put(battle + 12, 1, 4);
+    put(battle + 16, 8, 4);
+    file.replace(monster, 6, "RABITE");
+    put(monster + 0x18, 3, 1);
+    const unsigned char drops[] = {0, 0x12, 2, 0x25, 3, 1, 1, 0x80, 4, 0, 4, 0, 4, 0, 4, 0};
+    file.replace(monster + 0x40, sizeof(drops), reinterpret_cast<const char*>(drops), sizeof(drops));
+    put(rewards, 0xAAAA, 2);
+    put(rewards + 2, 1, 2);
+    put(rewards + 4, 3 * 16 + 1, 4);
+    file.replace(rewards + 8, 4, "CLAW");
+    put(shop, 0xAAAA000Au, 4);
+    put(shop + 4, 8, 4);
+    put(shop + 8, 2, 4);
+    put(shop + 12, 0x21 | 100u << 9, 4);
+    put(shop + 16, 1u << 8 | 50u << 9, 4);
+    put(items, 5 | 1u << 16, 4);
     return file;
 }
+
+/**
+ * @brief Write bytes into an overlay image, growing it to fit.
+ * @param image The image.
+ * @param at Where.
+ * @param bytes The bytes.
+ */
+static void put_bytes(std::string& image, std::size_t at, const std::string& bytes)
+{
+    if (image.size() < at + bytes.size())
+    {
+        image.resize(at + bytes.size(), '\0');
+    }
+
+    image.replace(at, bytes.size(), bytes);
+}
+
+/**
+ * @brief Write a text table of the game's for its 256 items: the first ones named, every other one sharing one name.
+ * @param image The image.
+ * @param at Where the table starts.
+ * @param names The first items' names, in the game's text, without their 0.
+ * @param rest Every other item's name.
+ */
+static void put_item_names(std::string& image, std::size_t at, const std::vector<std::string>& names, const std::string& rest)
+{
+    std::string table(512, '\0');
+    std::string strings;
+    const auto add = [&](const std::string& name)
+    {
+        const std::size_t offset = table.size() + strings.size();
+        strings += name + std::string(1, '\0');
+        return offset;
+    };
+    std::vector<std::size_t> offsets;
+
+    for (const std::string& name : names)
+    {
+        offsets.push_back(add(name));
+    }
+
+    const std::size_t shared = add(rest);
+
+    for (std::size_t id = 0; id < 256; ++id)
+    {
+        const std::size_t offset = id < offsets.size() ? offsets[id] : shared;
+        table[id * 2] = static_cast<char>(offset & 0xFF);
+        table[id * 2 + 1] = static_cast<char>(offset >> 8);
+    }
+
+    put_bytes(image, at, table + strings);
+}
+
+/**
+ * @brief FIELD as the test's disc has it, unpacked, with its tables where the generated offsets say on both discs:
+ *        monster levels counting up from 1 (from 9 on the Japanese disc), drop slots 3 to 7, and item names, the
+ *        first three Menos Bronze, Forsena Iron and Bag of Tricks (with the dictionary's " of") and the rest X on the
+ *        US disc, and two through CLOAD's chart on the Japanese one.
+ * @return The image.
+ */
+static std::string field_overlay()
+{
+    std::string image;
+    const LomOverlayTable* levels = lom_overlay_table_find("monster_levels");
+    const LomOverlayTable* drops = lom_overlay_table_find("drop_slots");
+    const std::string slots = "\x03\x04\x05\x06\x07\x07\x07\x07";
+
+    for (int game = 0; game < LOM_GAME_COUNT; ++game)
+    {
+        std::string values;
+
+        for (int rank = 0; rank < 64; ++rank)
+        {
+            values += static_cast<char>((game == LOM_GAME_JP ? 9 : 1) + rank);
+        }
+
+        put_bytes(image, levels->offset[game], values);
+        put_bytes(image, drops->offset[game], slots);
+    }
+
+    put_item_names(image, lom_item_names_place()->offset[LOM_GAME_US], {"Menos Bronze", "Forsena Iron", "Bag\x1F\x04 Tricks"}, "X");
+    put_item_names(image, lom_item_names_place()->offset[LOM_GAME_JP], {std::string("\x20\x19\x01")}, "\x21");
+    return image;
+}
+
+/**
+ * @brief WMAP as the test's disc has it, unpacked: the first land's essences 1 to 8 and its flags 0x300, on both discs,
+ *        the other lands 0. The two discs' tables overlap, so each disc's first land is all that's written.
+ * @return The image.
+ */
+static std::string wmap_overlay()
+{
+    std::string image;
+    const LomOverlayTable* lands = lom_overlay_table_find("land_essences");
+
+    for (int game = 0; game < LOM_GAME_COUNT; ++game)
+    {
+        image.resize(std::max<std::size_t>(image.size(), lands->offset[game] + lands->entry_size * lands->count), '\0');
+    }
+
+    for (int game = 0; game < LOM_GAME_COUNT; ++game)
+    {
+        put_bytes(image, lands->offset[game], std::string("\x01\x02\x03\x04\x05\x06\x07\x08\x00\x03\x00\x00", 12));
+    }
+
+    return image;
+}
+
+/**
+ * @brief CLOAD as the test's disc has it, unpacked: the Japanese disc's chart, code 0x20 as \u3042, 0x21 as \u3044
+ *        and the two-byte 0x19 0x01 as \u30A2, in Shift-JIS.
+ * @return The image.
+ */
+static std::string cload_overlay()
+{
+    std::string image;
+    const LomTextChartPlace* chart = lom_text_chart_place();
+    put_bytes(image, chart->end[LOM_GAME_JP], std::string(4, '\0'));
+    put_bytes(image, chart->chart[LOM_GAME_JP], "\x82\xA0\x82\xA2");
+    put_bytes(image, chart->double_byte[LOM_GAME_JP] + 2, "\x83\x41");
+    return image;
+}
+
+static const std::string s_field_overlay = field_overlay();
 
 static const std::map<std::string, std::string> s_disc = {
     {"ANA/INFO_BON/C.IMG", "CCCC"},
     {"ANA/MAPINFO/A.IMG", "ABCDEFGH"},
     {"ANA/MAPINFO/B.IMG", "BBBB"},
     {"ANA/MAPINFO/S.IMG", scene_file()},
+    {"BIN/CLOAD.BIN", "packed:" + cload_overlay()},
+    {"BIN/FIELD.BIN", "packed:" + s_field_overlay},
     {"BIN/PACKED.BIN", "packed:unpacked"},
+    {"BIN/WMAP.BIN", "packed:" + wmap_overlay()},
 };
 
 static const char* const s_scene_paths[] = {"ANA/MAPINFO/S.IMG", "ANA/MAPINFO/A.IMG"};
@@ -986,6 +1146,30 @@ static int artifacts()
 }
 
 /**
+ * @brief Check lom.overlay, lom.items and lom.text on both games, through the mods' own scripts, and that an edit a
+ *        mod plans from an overlay table's offset changes FIELD as it loads.
+ * @return 0. A failed check stops the test.
+ */
+static int game_data()
+{
+    CHECK(load("gamedata") == 1);
+    CHECK_DETAIL(lom_native_mods_running(0), notice_about("tables") >= 0 ? lom_native_notice_detail(notice_about("tables")) : "");
+    lom_native_mods_game_start(1, 0);
+
+    std::string field = s_field_overlay;
+    const std::uint32_t level = lom_overlay_table_find("monster_levels")->offset[LOM_GAME_US] + 3;
+    CHECK(field[level] == 4);
+    CHECK(lom_native_mods_file_load("BIN/FIELD.BIN", reinterpret_cast<unsigned char*>(field.data()), static_cast<int>(field.size())) == 1);
+    CHECK(field[level] == 50);
+    lom_native_mods_stop();
+
+    CHECK(load("gamedata-jp", "SLPS-02170") == 1);
+    CHECK_DETAIL(lom_native_mods_running(0), notice_about("tables-jp") >= 0 ? lom_native_notice_detail(notice_about("tables-jp")) : "");
+    lom_native_mods_stop();
+    return 0;
+}
+
+/**
  * @brief Check lom.scenes: the scenes' paths by number and back, and a scene file read into tables with each value's
  *        offset, all checked by the mod's own script, which stops the mod if one is wrong.
  * @return 0. A failed check stops the test.
@@ -1039,7 +1223,7 @@ int main(int argc, char** argv)
         {"switches", switches},   {"refused", refused},     {"scripts", scripts}, {"dice", dice},   {"api", api},
         {"examples", examples},   {"notices", notices},     {"surface", surface}, {"cards", cards}, {"games", games},
         {"relations", relations}, {"toggles", toggles},     {"options", options}, {"api5", api5},   {"seeds", seeds},
-        {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"edits", edits},
+        {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"game-data", game_data}, {"edits", edits},
     };
     const auto found = cases.find(argv[1]);
 

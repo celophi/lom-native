@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -11,14 +12,17 @@ sys.path.insert(0, str(REPO / "game"))
 
 from tools.data.scenes.event_scripts import read_event_scripts
 from tools.data.scenes.layout import LAYOUT_RECORD, read_layout_records
+from tools.data.scenes.resource_payloads import RESOURCE_NAMES, counted_records, read_shop_lists
 from tools.data.scenes.scene_format import SceneHeader
 from tools.data.scenes.scene_report import CHEST_REWARD_COMMANDS, is_chest_reward, link_scripts
+from tools.data.scenes.scene_resources import read_battle_resource, read_resource_directory
 from tools.data.scenes.script_links import EventLinks
 
 DESCRIPTION = """Check the port's scene decoders (src/data) agree with the Python tools on a whole disc.
 
 Every .IMG file on each disc is decoded by both: the header, the layout records,
-the event scripts and the facts (chests, doors and artifacts), or the error each
+the resource directory, the event scripts and the facts (chests, doors,
+artifacts, monsters and their drops, rewards and shops), or the error each
 stops at. The port also says where
 each operand is in the file, which the Python tools don't, so those offsets are
 checked by reading the operand back from the file.
@@ -31,6 +35,7 @@ OPERAND_FORMATS = {
     "s16": "<h", "s32": "<i", "u32": "<I",
 }
 NO_BYTES = ("unchanged_6", "unchanged_7", "zero", "one", "owner_constant")
+BATTLE, ITEM_TEMPLATES, SHOP_LISTS = 1, 5, 10
 
 
 def scene_files(disc: Path) -> list[Path]:
@@ -137,14 +142,117 @@ def fact_operand(operand: dict | None) -> list:
     return [operand.get("value"), operand.get("reference"), operand["encoding"]]
 
 
+def resource_id(data: bytes) -> int | None:
+    """The id a resource starts with.
+
+    @param data The resource.
+    @return The id, or None for an empty one.
+    """
+    return struct.unpack_from("<H", data)[0] if data else None
+
+
+def python_resources(data: bytes, header: SceneHeader) -> tuple[list[int], list]:
+    """The Python tools' resource directory, in the port's shape.
+
+    @param data The scene file.
+    @param header Its header.
+    @return The directory's offsets, and its resources as [offset, size, id, kind, slots].
+    """
+    offsets, resources = read_resource_directory(data[header.records:header.actors])
+    shaped = []
+    for resource in resources:
+        number = resource_id(resource.data)
+        kind = RESOURCE_NAMES.get(number, "empty" if not resource.data else "unknown")
+        shaped.append([header.records + resource.offset, len(resource.data), number, kind, list(resource.slots)])
+    return offsets, shaped
+
+
+def find_resource(data: bytes, header: SceneHeader, wanted: int):
+    """The resource the game uses for an id: the first slot in the directory whose resource starts with it.
+
+    @param data The scene file.
+    @param header Its header.
+    @param wanted The id.
+    @return The resource, or None.
+    """
+    offsets, resources = read_resource_directory(data[header.records:header.actors])
+    by_offset = {resource.offset: resource for resource in resources}
+    for offset in offsets:
+        resource = by_offset[offset]
+        if resource_id(resource.data) == wanted:
+            return resource
+    return None
+
+
+def without_offset(error: ValueError) -> str:
+    """A Python decoder's error without the offset some of them end with, which the port's leave out.
+
+    @param error The error.
+    @return Its message.
+    """
+    return re.sub(r" at 0x[0-9A-F]+$", "", str(error))
+
+
+def python_resource_facts(data: bytes, header: SceneHeader, events: dict) -> dict:
+    """The Python tools' monsters, rewards and shops for a scene, in the port's shape.
+
+    @param data The scene file.
+    @param header Its header.
+    @param events What read_event_scripts() returned for it.
+    @return The facts.
+    @throws ValueError When a resource doesn't decode, with the port's message.
+    """
+    try:
+        battle = find_resource(data, header, BATTLE)
+        monsters, rewards = [], []
+        if battle is not None:
+            decoded = read_battle_resource(battle.data, header.records + battle.offset)
+            for monster in decoded["monsters"]:
+                drops = []
+                for drop in monster["drops"]:
+                    found = drop.get("reward_indices") or [None]
+                    drops.append([drop["handler"], drop["value"], found[0] if drop["handler"] == 3 else None])
+                monsters.append([int(monster["offset"], 16), monster["size"], monster["id"], monster["name_ascii"],
+                                 monster["action_count"], drops])
+            rewards = [[int(reward["offset"], 16), reward["key"], reward["name_ascii"]] for reward in decoded["rewards"]]
+        shop = find_resource(data, header, SHOP_LISTS)
+        lists = []
+        if shop is not None:
+            decoded = read_shop_lists(shop.data, header.records + shop.offset)
+            lists = [[entries["offset"], entries["count"], [[entry["offset"], entry["word"]] for entry in entries["entries"]]]
+                     for entries in decoded["lists"]]
+        templates = find_resource(data, header, ITEM_TEMPLATES)
+        item_templates = None
+        if templates is not None:
+            if len(templates.data) < 4:
+                raise ValueError("truncated scene resource header")
+            try:
+                count, _ = counted_records(templates.data, 64)
+            except ValueError:
+                raise ValueError("item templates exceed scene resource") from None
+            item_templates = [header.records + templates.offset, count]
+    except ValueError as error:
+        raise ValueError(without_offset(error)) from None
+    openers = []
+    for instruction in events["instructions"]:
+        if instruction["command"] != "open_shop":
+            continue
+        index = instruction["operands"]["list_index"].get("value")
+        opens = index if isinstance(index, int) and 0 <= index < len(lists) else None
+        openers.append([instruction["offset"], instruction["opcode"], fact_operand(instruction["operands"]["list_index"]),
+                        fact_operand(instruction["operands"]["price_scale"]), opens])
+    return {"monsters": monsters, "rewards": rewards, "shops": lists, "shop_openers": openers, "item_templates": item_templates}
+
+
 def python_facts(data: bytes, header: SceneHeader, records: list, events: dict) -> dict:
-    """The Python tools' chests, doors and artifacts for a scene, in the port's shape.
+    """The Python tools' facts for a scene, in the port's shape.
 
     @param data The scene file.
     @param header Its header.
     @param records Its layout records.
     @param events What read_event_scripts() returned for it.
     @return The facts.
+    @throws ValueError When a resource doesn't decode, with the port's message.
     """
     section = data[header.event_scripts:header.strings]
     links = EventLinks(events)
@@ -172,12 +280,12 @@ def python_facts(data: bytes, header: SceneHeader, records: list, events: dict) 
             doors.append([instruction["offset"], *(fact_operand(operands.get(name)) for name in ("scene_id", "object_id", "audio", "spawn_id")), entries])
         elif instruction.get("subcommand_name") == "make_land_available":
             artifacts.append([instruction["offset"], fact_operand(operands.get("argument")), entries])
-    return {"chests": chests, "doors": doors, "artifacts": artifacts}
+    return {"chests": chests, "doors": doors, "artifacts": artifacts, **python_resource_facts(data, header, events)}
 
 
 def check_fact_offsets(scripts: dict, facts: dict) -> list[str]:
-    """Check each operand a door or artifact points at is the one in its instruction, at the same offset and size,
-    then leave out the offsets so the facts compare with the Python tools'.
+    """Check each operand a door, artifact or shop opener points at is the one in its instruction, at the same offset
+    and size, then leave out the offsets so the facts compare with the Python tools'.
 
     @param scripts The port's event scripts, as scene_dump printed them (before check_offsets trims them).
     @param facts The port's facts, as scene_dump printed them.
@@ -185,10 +293,11 @@ def check_fact_offsets(scripts: dict, facts: dict) -> list[str]:
     """
     problems = []
     instructions = {instruction["offset"]: instruction for instruction in scripts["instructions"]}
-    for kind, names in (("doors", ("scene_id", "object_id", "audio", "spawn_id")), ("artifacts", ("argument",))):
+    for kind, names, first in (("doors", ("scene_id", "object_id", "audio", "spawn_id"), 1), ("artifacts", ("argument",), 1),
+                               ("shop_openers", ("list_index", "price_scale"), 2)):
         for fact in facts[kind]:
             operands = {operand[0]: operand for operand in instructions[fact[0]]["operands"]}
-            for position, name in enumerate(names, start=1):
+            for position, name in enumerate(names, start=first):
                 value, reference, encoding, offset, size = fact[position]
                 expected = operands.get(name)
                 if expected is not None and (offset, size) != (expected[7], expected[8]):
@@ -221,6 +330,12 @@ def python_scene(path: Path, data: bytes) -> dict:
         result["layout_error"] = str(error)
         result["layout"] = []
     try:
+        result["resources"] = python_resources(data, header)[1]
+        result["resources_error"] = None
+    except ValueError as error:
+        result["resources_error"] = str(error)
+        result["resources"] = []
+    try:
         events = read_event_scripts(data, header)
         result["scripts"] = python_scripts(events)
         result["scripts_error"] = None
@@ -229,8 +344,12 @@ def python_scene(path: Path, data: bytes) -> dict:
         result["scripts"] = None
         return result
     if result["layout_error"] is None:
-        result["facts_error"] = None
-        result["facts"] = python_facts(data, header, records, events)
+        try:
+            result["facts"] = python_facts(data, header, records, events)
+            result["facts_error"] = None
+        except ValueError as error:
+            result["facts_error"] = str(error)
+            result["facts"] = None
     return result
 
 
