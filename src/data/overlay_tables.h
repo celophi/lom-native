@@ -57,6 +57,16 @@ typedef struct
 typedef struct
 {
     const char* path;
+    uint32_t offset[LOM_GAME_COUNT];
+    uint32_t table_count;
+    uint32_t artifact_names;
+    uint32_t artifact_help;
+    uint32_t count;
+} LomLandsPlace;
+
+typedef struct
+{
+    const char* path;
     uint32_t chart[LOM_GAME_COUNT];
     uint32_t double_byte[LOM_GAME_COUNT];
     uint32_t end[LOM_GAME_COUNT];
@@ -130,6 +140,28 @@ const LomItemKind* lom_item_kind_at(uint32_t index);
  * @return Its kind, like "material" or "produce", or NULL for an id past the last item.
  */
 const char* lom_item_kind(uint32_t id);
+
+/**
+ * @brief Whether an inventory item id is a spare the game never uses, which repeats another item's name or is dashes.
+ * @param id The item.
+ * @return 1 for a spare or an id past the last item, otherwise 0.
+ */
+int lom_item_spare(uint32_t id);
+
+/**
+ * @brief Where the lands' artifact names and help are: MENU's text resource, a count of tables and each one's offset
+ *        from its start, and which tables have the artifacts, by land.
+ * @return The overlay's path, the resource's offset on each disc, how many tables it has, which two have the
+ *         artifacts' names and help, and how many lands there are.
+ */
+const LomLandsPlace* lom_lands_place(void);
+
+/**
+ * @brief Whether a land has no artifact.
+ * @param land The land.
+ * @return 1 for one without, or a land past the last, otherwise 0.
+ */
+int lom_land_spare(uint32_t land);
 
 /**
  * @brief Where CLOAD's character chart is, which the Japanese disc's text codes go through.

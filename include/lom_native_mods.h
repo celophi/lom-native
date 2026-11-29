@@ -117,6 +117,34 @@ extern "C"
     int lom_native_mods_save_seed(unsigned game_id, uint32_t* seed);
 
     /**
+     * @brief Write the choices a game keeps for its mods' options, to keep in
+     *        a save that's being written: a "mod:option=choice" line for each.
+     *        Lines that don't fit are left out, and the log says so.
+     * @param game_id The save's game id.
+     * @param text Gets the lines, not ended by a 0.
+     * @param size How many bytes it has room for.
+     * @return How many bytes were written, 0 when the game keeps none.
+     */
+    int lom_native_mods_save_choices(unsigned game_id, char* text, int size);
+
+    /**
+     * @brief Note the choices a save that was just loaded keeps, so the game
+     *        it belongs to gets them back.
+     * @param game_id The save's game id.
+     * @param text Its lines, as lom_native_mods_save_choices wrote them.
+     * @param length How many bytes.
+     */
+    void lom_native_mods_choices_loaded(unsigned game_id, const char* text, int length);
+
+    /**
+     * @brief The choice that counts right now for a mod's option.
+     * @param mod The mod's id.
+     * @param option The option's id.
+     * @return The choice's id, or NULL when the mod hasn't that option.
+     */
+    const char* lom_native_mods_option(const char* mod, const char* option);
+
+    /**
      * @brief Count the mods that are loaded.
      * @return How many.
      */

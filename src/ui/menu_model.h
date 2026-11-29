@@ -19,6 +19,8 @@ struct ModOptionView
     std::string choice_description;
     int chosen = 0;
     int choices = 0;
+    bool per_game = false;
+    std::string game_choice;
 };
 
 class MenuBackend

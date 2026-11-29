@@ -729,8 +729,10 @@ void push_resources(lua_State* state, const LomSceneResources& resources)
 int push_scene(lua_State* state)
 {
     const Scene& scene = *static_cast<const Scene*>(lua_touserdata(state, 1));
-    lua_createtable(state, 0, 7);
+    lua_createtable(state, 0, 8);
     set_facts(state, scene);
+    push_resources(state, scene.facts.resources);
+    lua_setfield(state, -2, "resources");
 
     if (!scene.whole)
     {
@@ -749,8 +751,6 @@ int push_scene(lua_State* state)
     }
 
     lua_setfield(state, -2, "sections");
-    push_resources(state, scene.facts.resources);
-    lua_setfield(state, -2, "resources");
     lua_createtable(state, static_cast<int>(scene.layout_count), 0);
 
     for (std::uint32_t i = 0; i < scene.layout_count; ++i)
@@ -853,7 +853,7 @@ int read(lua_State* state)
 }
 
 /**
- * @brief lom.scenes.facts(bytes): only a scene file's chests, doors, artifacts, monsters, rewards and shops, which
+ * @brief lom.scenes.facts(bytes): only a scene file's chests, doors, artifacts, monsters, rewards, shops and resources, which
  *        is all most randomizers need, without the tables for every instruction.
  * @param state The state.
  * @return 1: the facts, or 2: nil and why it isn't a scene file this can read.

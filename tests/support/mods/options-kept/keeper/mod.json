@@ -1,0 +1,45 @@
+{
+  "id": "keeper",
+  "name": "Keeper",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "game": "SLUS-01013",
+  "description": "A test mod.",
+  "api": 6,
+  "scripts": ["scripts/main.lua"],
+  "options": [
+    {
+      "id": "doors",
+      "name": "Doors",
+      "per_game": true,
+      "choices": [
+        {
+          "id": "off",
+          "name": "Off"
+        },
+        {
+          "id": "local",
+          "name": "Local",
+          "switches": {
+            "always_run": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "speed",
+      "name": "Speed",
+      "per_game": false,
+      "choices": [
+        {
+          "id": "slow",
+          "name": "Slow"
+        },
+        {
+          "id": "fast",
+          "name": "Fast"
+        }
+      ]
+    }
+  ]
+}

@@ -35,6 +35,8 @@
   "mod_toggle_note": "Si lo desactivas aquí, sigue desactivado hasta que vuelvas a activarlo aquí. La ventana Mods del lanzador decide qué mods aparecen en esta página.",
   "mods_empty_label": "No hay mods para activar y desactivar aquí",
   "mods_empty_help": "Los mods que se pueden activar y desactivar mientras juegas aparecen aquí cuando están activos en la ventana Mods del lanzador.",
+  "mod_option_per_game_help": "Una partida nueva empieza con esto y lo conserva.",
+  "mod_option_game_help": "Esta partida conserva %s. Una partida nueva empieza con lo que elijas aquí.",
   "seed_label": "Semilla: %s",
   "seed_help": "La semilla de la partida que juegas, para los mods que usan una. Escríbela en la ventana Mods del lanzador para empezar una partida nueva con la misma.",
   "mod_refused_notice": "El mod %s no se cargó: %s.",

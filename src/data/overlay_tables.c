@@ -87,6 +87,21 @@ const char* lom_item_kind(uint32_t id)
     return NULL;
 }
 
+int lom_item_spare(uint32_t id)
+{
+    return id >= sizeof(s_spare_items) || s_spare_items[id];
+}
+
+const LomLandsPlace* lom_lands_place(void)
+{
+    return &s_lands;
+}
+
+int lom_land_spare(uint32_t land)
+{
+    return land >= sizeof(s_spare_lands) || s_spare_lands[land];
+}
+
 const LomTextChartPlace* lom_text_chart_place(void)
 {
     return &s_text_chart;

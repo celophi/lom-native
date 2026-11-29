@@ -35,6 +35,8 @@
   "mod_toggle_note": "Désactivé ici, il reste désactivé jusqu'à ce que vous le réactiviez ici. La fenêtre Mods du lanceur décide quels mods figurent sur cette page.",
   "mods_empty_label": "Aucun mod à activer ou désactiver ici",
   "mods_empty_help": "Les mods qu'on peut activer et désactiver en jouant apparaissent ici une fois activés dans la fenêtre Mods du lanceur.",
+  "mod_option_per_game_help": "Une nouvelle partie commence avec ce choix et le garde.",
+  "mod_option_game_help": "Cette partie garde %s. Une nouvelle partie commence avec le choix fait ici.",
   "seed_label": "Graine : %s",
   "seed_help": "La graine de la partie en cours, pour les mods qui en utilisent une. Tape-la dans la fenêtre Mods du lanceur pour commencer une nouvelle partie avec la même.",
   "mod_refused_notice": "Le mod %s n'a pas été chargé : %s.",

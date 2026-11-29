@@ -202,7 +202,7 @@ endforeach()
 lom_add_test(NAME session-switches-unknown TIER 0 NO_HEADLESS EXPECT_EXIT 2 LABELS platform session
     COMMAND lom-session-switches-integration unknown)
 foreach(case IN ITEMS switches refused scripts dice api examples notices surface cards games relations toggles options api5 seeds files artifacts
-        scenes game-data edits)
+        scenes game-data edits options-kept)
     lom_add_test(NAME mods-${case} TIER 0 NO_HEADLESS LABELS platform mods
         COMMAND lom-mods-specification ${case} "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods" "${CMAKE_CURRENT_SOURCE_DIR}/launcher/data/mods")
 endforeach()

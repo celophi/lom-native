@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -23,13 +24,20 @@ from tools.data.scenes.scene_resources import read_battle_resource, read_resourc
 DESCRIPTION = """Check what mods read from the game's overlays (src/data) agrees with the Python tools on a whole disc.
 
 For each disc, the port reads the overlay tables, the item names and kinds,
-and every monster's and reward's name in the scene files, decoding the text
-to UTF-8. The Python side reads the same from the decomp's own layout of each
+the lands' artifact names and help, and every monster's and reward's name in
+the scene files, decoding the text to UTF-8. The Python side reads the same from the decomp's own layout of each
 overlay (the packed file's first byte, then the unpacked bytes, as splat
 sees it), finding each symbol through the splat config, and decodes the text
 with reference_data.decode_name, which uses CLOAD's chart on the Japanese
 disc. So the port's offsets, in the overlay as the game unpacks it, are
 checked against the decomp's.
+
+It also checks the spare items and lands in mod_tables.json against each
+disc's own text. On the US disc a spare item repeats the name of the item
+after it or is dashes. On the Japanese disc a spare item's name is a
+placeholder or dashes. On both, a spare land's artifact has no help: it's
+empty, or only the code 0x80 on the US disc or a wide space on the Japanese
+one.
 """
 
 CONFIG = REPO / "game" / "config"
@@ -119,8 +127,17 @@ def decoded(raw: bytes, version: str, chart: Chart | None) -> str:
     return decode_name(raw if end < 0 else raw[:end], version, chart)
 
 
+def spare_ids(ranges: list) -> set:
+    """The ids a list of [first, last] ranges in mod_tables.json covers.
+
+    @param ranges The ranges.
+    @return The ids.
+    """
+    return {id for first, last in ranges for id in range(first, last + 1)}
+
+
 def python_items(overlays: dict, version: str, chart: Chart | None) -> list:
-    """The items as [name, kind, offset in the unpacked overlay, size].
+    """The items as [name, kind, offset in the unpacked overlay, size, spare].
 
     @param overlays The disc's overlays by name.
     @param version "us" or "jp".
@@ -134,8 +151,55 @@ def python_items(overlays: dict, version: str, chart: Chart | None) -> list:
     kinds = {}
     for kind in SPEC["item_kinds"]:
         kinds.update({id: kind["kind"] for id in range(kind["first"], kind["last"] + 1)})
-    return [[decode_name(entry.data, version, chart), kinds[entry.index], start + entry.offset - 1, len(entry.data)]
+    spares = spare_ids(SPEC["spare_items"])
+    return [[decode_name(entry.data, version, chart), kinds[entry.index], start + entry.offset - 1, len(entry.data), entry.index in spares]
             for entry in table.entries]
+
+
+def python_lands(overlays: dict, version: str, chart: Chart | None) -> list:
+    """The lands as [artifact, help, artifact offset, artifact size, help offset, help size, spare], read from MENU's
+    text resource: a count of tables, then each one's offset from the resource's start.
+
+    @param overlays The disc's overlays by name.
+    @param version "us" or "jp".
+    @param chart CLOAD's chart on the Japanese disc.
+    @return The lands.
+    """
+    spec = SPEC["lands"]
+    overlay = overlays[spec["overlay"]]
+    start = overlay.offset(spec["symbol"])
+    count = struct.unpack_from("<I", overlay.data, start)[0]
+    tables = struct.unpack_from(f"<{count}I", overlay.data, start + 4)
+    names, help = (text_table.parse(overlay.data, start + tables[spec[key]], text_table.TWO_BYTE_CODES[version]).entries
+                   for key in ("artifact_names", "artifact_help"))
+    spares = spare_ids(spec["spare_lands"])
+    return [[decode_name(name.data, version, chart), decode_name(line.data, version, chart), start + tables[spec["artifact_names"]] + name.offset - 1,
+             len(name.data), start + tables[spec["artifact_help"]] + line.offset - 1, len(line.data), name.index in spares]
+            for name, line in zip(names, help)]
+
+
+def spare_problems(items: list, lands: list, version: str) -> list[str]:
+    """Check the spare items and lands in mod_tables.json against the disc's own text.
+
+    @param items The items, as python_items gives them.
+    @param lands The lands, as python_lands gives them.
+    @param version "us" or "jp".
+    @return What's wrong.
+    """
+    problems = []
+    for id, item in enumerate(items):
+        name = item[0]
+        if version == "us":
+            spare = set(name) == {"-"} or (id + 1 < len(items) and items[id + 1][0] == name)
+        else:
+            spare = set(name) == {"\u2212"} or re.fullmatch("(\u30a2\u30a4\u30c6\u30e0|\u91d1\u5c5e|\u4ed6)[\uff10-\uff19\uff21-\uff26]+", name) is not None
+        if spare != item[4]:
+            problems.append(f"spare_items: item {id} ({name}) is {'' if spare else 'not '}a spare on this disc")
+    for land, entry in enumerate(lands):
+        spare = entry[1] in ("", "{80}" if version == "us" else "\u3000")
+        if spare != entry[6]:
+            problems.append(f"spare_lands: land {land} ({entry[0]}) is {'' if spare else 'not '}a spare on this disc")
+    return problems
 
 
 def python_names(path: Path, version: str, chart: Chart | None) -> list | None:
@@ -190,7 +254,7 @@ def check_disc(dump: Path, disc: Path) -> tuple[str, int, list[str]]:
     @return The disc's version, how many scene files were compared, and what differed.
     """
     version = "jp" if (disc / "SLPS_021.70").exists() else "us"
-    overlays = {name: Overlay(disc, version, name) for name in ("FIELD", "WMAP", "CLOAD")}
+    overlays = {name: Overlay(disc, version, name) for name in ("FIELD", "WMAP", "CLOAD", "MENU")}
     chart = chart_for(overlays, version)
     scenes = sorted(path for path in disc.rglob("*") if path.is_file() and path.suffix.upper() == ".IMG")
     problems = []
@@ -206,11 +270,14 @@ def check_disc(dump: Path, disc: Path) -> tuple[str, int, list[str]]:
                                     text=True, encoding="utf-8").stdout
             native = json.loads(output)
             if start == 0:
-                for key, python in (("tables", python_tables(overlays)), ("items", python_items(overlays, version, chart))):
+                items, lands = python_items(overlays, version, chart), python_lands(overlays, version, chart)
+                for key, python in (("tables", python_tables(overlays)), ("items", items), ("lands", lands)):
                     if native[key] != python:
                         problems.append(f"{key}{first_difference(native[key], python)}")
-                if native["items_error"]:
-                    problems.append(f"items: {native['items_error']}")
+                for key in ("items", "lands"):
+                    if native[f"{key}_error"]:
+                        problems.append(f"{key}: {native[key + '_error']}")
+                problems += spare_problems(items, lands, version)
             for path, names in zip(batch, native["scenes"]):
                 python = python_names(path, version, chart)
                 if names != python:
@@ -227,7 +294,7 @@ def main() -> int:
     failed = False
     for disc in args.discs:
         version, count, problems = check_disc(args.dump, disc)
-        print(f"{disc} ({version}): tables, items and {count} scene files, {len(problems)} differences")
+        print(f"{disc} ({version}): tables, items, lands and {count} scene files, {len(problems)} differences")
         for problem in problems[:SHOWN]:
             print("  " + problem)
         failed |= bool(problems)

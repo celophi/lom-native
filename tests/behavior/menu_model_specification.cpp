@@ -38,6 +38,8 @@ class FakeGame : public MenuBackend
         std::string description;
         std::vector<std::pair<std::string, std::string>> choices;
         int chosen = 0;
+        bool per_game = false;
+        int game_choice = -1;
     };
 
     std::vector<Option> options;
@@ -175,7 +177,9 @@ class FakeGame : public MenuBackend
                 option.choices[option.chosen].first,
                 option.choices[option.chosen].second,
                 option.chosen,
-                static_cast<int>(option.choices.size())};
+                static_cast<int>(option.choices.size()),
+                option.per_game,
+                option.game_choice < 0 ? std::string() : option.choices[option.game_choice].first};
     }
 
     void choose_mod_option(int index, int choice) override
@@ -639,6 +643,23 @@ static void mods_page_shows_each_mods_options_under_it()
 }
 
 /**
+ * @brief Check an option a game keeps says so in its help: that a new game starts with it before a game has one, and
+ *        which choice the game being played keeps once it has, while the row goes on showing F1's choice.
+ */
+static void mods_page_says_which_choice_a_game_keeps()
+{
+    FakeGame game;
+    game.options = {{"randomizer", "Randomizer", "Doors", "Where doors lead.", {{"Off", ""}, {"Local", ""}}, 0, true}};
+    MenuModel menu(game);
+    menu.point(MenuCategory::Mods, 0);
+    CHECK(menu.rows()[0].value == "Off" && menu.rows()[0].description == "Where doors lead. A new game starts with this, and keeps it.");
+
+    game.options[0].game_choice = 1;
+    CHECK(menu.rows()[0].value == "Off");
+    CHECK(menu.rows()[0].description == "Where doors lead. This game keeps Local. A new game starts with the choice here.");
+}
+
+/**
  * @brief Check the Mods page shows the seed of the game being played when a
  *        mod asks for one, after the mods' rows and in place of the note that
  *        there are none, and that selecting it changes nothing.
@@ -893,6 +914,7 @@ int main()
     general_has_only_pausing();
     mods_page_switches_each_mod_that_asked();
     mods_page_shows_each_mods_options_under_it();
+    mods_page_says_which_choice_a_game_keeps();
     mods_page_shows_the_seed();
     remaster_page_switches_each_part_under_one();
     clicking_a_volume_bar_sets_its_level();

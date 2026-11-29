@@ -327,14 +327,15 @@ bool read_choice(const Json& json, const std::string& where, ModChoice& choice, 
 }
 
 /**
- * @brief Read one option: an id, a name, two or more choices and which one
- *        it starts on.
+ * @brief Read one option: an id, a name, two or more choices, which one
+ *        it starts on, and whether a game keeps it.
  * @param json The option's object.
+ * @param api The mod's API version.
  * @param option Gets it.
  * @param error Set to why the mod is refused when it's wrong.
  * @return True when it's right.
  */
-bool read_option(const Json& json, ModOption& option, std::string& error)
+bool read_option(const Json& json, int api, ModOption& option, std::string& error)
 {
     const Json* id = json.type() == Json::Type::Object ? json.find("id") : nullptr;
 
@@ -349,10 +350,25 @@ bool read_option(const Json& json, ModOption& option, std::string& error)
     const Json* name = json.find("name");
     const Json* choices = json.find("choices");
     const Json* initial = json.find("default");
+    const Json* per_game = json.find("per_game");
 
     if (!name || name->type() != Json::Type::String || name->as_string().empty())
     {
         error = where + " needs a name";
+        return false;
+    }
+
+    if (per_game && per_game->type() != Json::Type::Bool)
+    {
+        error = where + "'s \"per_game\" has to be true or false";
+        return false;
+    }
+
+    option.per_game = per_game && per_game->as_bool(false);
+
+    if (option.per_game && api < per_game_api)
+    {
+        error = where + " is kept per game, which needs \"api\": " + std::to_string(per_game_api);
         return false;
     }
 
@@ -441,7 +457,7 @@ bool read_options(const Json& manifest, ModManifest& mod, std::string& error)
     {
         ModOption option;
 
-        if (!read_option(entry, option, error))
+        if (!read_option(entry, mod.api, option, error))
         {
             return false;
         }
@@ -944,9 +960,9 @@ std::vector<ModStanding> check_relations(const std::vector<const ModManifest*>& 
 
 std::vector<std::string> manifest_surface()
 {
-    return {"mod.json id",         "mod.json name",           "mod.json version", "mod.json author",   "mod.json description", "mod.json game",
-            "mod.json api",        "mod.json switches",       "mod.json scripts", "mod.json requires", "mod.json optional",    "mod.json incompatible",
-            "mod.json load_after", "mod.json in_game_toggle", "mod.json options", "mod.json seed"};
+    return {"mod.json id",         "mod.json name",           "mod.json version", "mod.json author",   "mod.json description",     "mod.json game",
+            "mod.json api",        "mod.json switches",       "mod.json scripts", "mod.json requires", "mod.json optional",        "mod.json incompatible",
+            "mod.json load_after", "mod.json in_game_toggle", "mod.json options", "mod.json seed",     "mod.json options per_game"};
 }
 
 bool valid_mod_id(const std::string& id)

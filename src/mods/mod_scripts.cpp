@@ -1,5 +1,6 @@
 #include "mod_scripts.h"
 #include "api/items_api.h"
+#include "api/lands_api.h"
 #include "api/overlay_api.h"
 #include "api/scenes_api.h"
 #include "api/text_api.h"
@@ -705,6 +706,27 @@ struct ScriptApi
     }
 
     /**
+     * @brief lom.option(id): the choice that counts for one of the mod's own
+     *        options: the game's own for an option a game keeps, otherwise the
+     *        one F1 is on.
+     * @param state The state.
+     * @return 1: the choice's id.
+     */
+    static int option(lua_State* state)
+    {
+        const char* id = luaL_checkstring(state, 1);
+        const char* choice = lom_native_mods_option(owner(state)->mod_id_.c_str(), id);
+
+        if (!choice)
+        {
+            return luaL_error(state, "lom.option: there's no option %s in this mod's mod.json", id);
+        }
+
+        lua_pushstring(state, choice);
+        return 1;
+    }
+
+    /**
      * @brief lom.seed(): the seed of the game being played, for a mod whose
      *        mod.json asks for one.
      * @param state The state.
@@ -1126,6 +1148,7 @@ const luaL_Reg api_functions[] = {
     {"scene", ScriptApi::scene},
     {"game", ScriptApi::game},
     {"seed", ScriptApi::seed},
+    {"option", ScriptApi::option},
     {"disc_file", ScriptApi::disc_file},
     {"disc_files", ScriptApi::disc_files},
     {"unpack", ScriptApi::unpack},
@@ -1169,7 +1192,7 @@ std::vector<std::string> ModScripts::api_surface()
         }
     }
 
-    for (const auto& surface : {scenes_api_surface(), overlay_api_surface(), items_api_surface(), text_api_surface()})
+    for (const auto& surface : {scenes_api_surface(), overlay_api_surface(), items_api_surface(), lands_api_surface(), text_api_surface()})
     {
         names.insert(names.end(), surface.begin(), surface.end());
     }
@@ -1302,6 +1325,8 @@ bool ModScripts::open_sandbox()
     lua_setfield(state_, -2, "overlay");
     push_items_api(state_, game);
     lua_setfield(state_, -2, "items");
+    push_lands_api(state_, game);
+    lua_setfield(state_, -2, "lands");
     push_text_api(state_, game);
     lua_setfield(state_, -2, "text");
     lua_setglobal(state_, "lom");

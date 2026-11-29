@@ -35,6 +35,8 @@
   "mod_toggle_note": "Hier ausgeschaltet, bleibt er aus, bis du ihn hier wieder einschaltest. Welche Mods auf dieser Seite stehen, entscheidet das Mods-Fenster des Launchers.",
   "mods_empty_label": "Keine Mods zum Ein- und Ausschalten",
   "mods_empty_help": "Mods, die sich beim Spielen ein- und ausschalten lassen, erscheinen hier, sobald sie im Mods-Fenster des Launchers an sind.",
+  "mod_option_per_game_help": "Ein neues Spiel beginnt damit und behält es.",
+  "mod_option_game_help": "Dieses Spiel behält %s. Ein neues Spiel beginnt mit der Wahl hier.",
   "seed_label": "Seed: %s",
   "seed_help": "Der Seed des Spiels, das du spielst, für die Mods, die einen benutzen. Gib ihn im Mods-Fenster des Launchers ein, um ein neues Spiel mit demselben zu beginnen.",
   "mod_refused_notice": "Der Mod %s wurde nicht geladen: %s.",

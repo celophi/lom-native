@@ -143,9 +143,11 @@ static const std::set<std::string> s_api_4 = grown(s_api_3, {"mod.json options"}
 static const std::set<std::string> s_api_5 = grown(s_api_4, {"lom.game", "lom.seed", "lom.disc_file", "lom.disc_files", "lom.unpack", "lom.bytes", "lom.random",
                                                              "hook game_start", "hook file_load", "hook artifact_award", "mod.json seed"});
 
-static const std::set<std::string> s_api_6 = grown(s_api_5, {"lom.edit", "lom.scenes.read", "lom.scenes.facts", "lom.scenes.path", "lom.scenes.number", "lom.scenes.paths",
-                                                             "lom.scenes.count", "lom.scenes.layout_fields", "lom.overlay.table", "lom.overlay.names",
-                                                             "lom.items.list", "lom.items.count", "lom.items.path", "lom.items.kinds", "lom.text"});
+static const std::set<std::string> s_api_6 = grown(
+    s_api_5, {"lom.edit",         "lom.scenes.read",          "lom.scenes.facts",  "lom.scenes.path",   "lom.scenes.number",        "lom.scenes.paths",
+              "lom.scenes.count", "lom.scenes.layout_fields", "lom.overlay.table", "lom.overlay.names", "lom.items.list",           "lom.items.count",
+              "lom.items.path",   "lom.items.kinds",          "lom.text",          "lom.items.record",  "lom.items.record_size",    "lom.items.record_fields",
+              "lom.lands.list",   "lom.lands.count",          "lom.lands.path",    "lom.option",        "mod.json options per_game"});
 
 static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}, {6, s_api_6}};
 
@@ -328,6 +330,71 @@ static std::string wmap_overlay()
 }
 
 /**
+ * @brief Write a little-endian 32-bit number into an image, growing it as needed.
+ * @param image The image.
+ * @param at Where.
+ * @param value The number.
+ */
+static void put_u32(std::string& image, std::size_t at, std::uint32_t value)
+{
+    const char bytes[] = {static_cast<char>(value), static_cast<char>(value >> 8), static_cast<char>(value >> 16), static_cast<char>(value >> 24)};
+    put_bytes(image, at, std::string(bytes, 4));
+}
+
+/**
+ * @brief Write a text table with a string for each land: the first ones given, every other one empty.
+ * @param image The image.
+ * @param at Where.
+ * @param strings The first lands' strings.
+ */
+static void put_land_table(std::string& image, std::size_t at, const std::vector<std::string>& strings)
+{
+    const std::size_t count = lom_lands_place()->count;
+    std::string table(count * 2, '\0');
+    std::string text;
+
+    for (std::size_t land = 0; land < count; ++land)
+    {
+        const std::size_t offset = table.size() + text.size();
+        table[land * 2] = static_cast<char>(offset & 0xFF);
+        table[land * 2 + 1] = static_cast<char>(offset >> 8);
+        text += (land < strings.size() ? strings[land] : std::string()) + std::string(1, '\0');
+    }
+
+    put_bytes(image, at, table + text);
+}
+
+/**
+ * @brief MENU as the test's disc has it, unpacked: its text resource where the generated offsets say on both discs,
+ *        with the lands' artifact names and help. On the US disc land 0's artifact is Mailbox and land 1's
+ *        Colorblocks, and on the Japanese one land 0's is code 0x20 through CLOAD's chart; every other land's is
+ *        empty. The two discs' resources overlap, so only the words each one's tables need are written.
+ * @return The image.
+ */
+static std::string menu_overlay()
+{
+    std::string image;
+    const LomLandsPlace* lands = lom_lands_place();
+    const std::size_t past = std::max(lands->offset[LOM_GAME_US], lands->offset[LOM_GAME_JP]) + 4 + 4 * lands->table_count;
+    const std::vector<std::string> names[LOM_GAME_COUNT] = {{"Mailbox", "Colorblocks"}, {"\x20"}};
+    const std::vector<std::string> help[LOM_GAME_COUNT] = {{"Mail.", "Blocks."}, {"\x21"}};
+
+    for (int game = 0; game < LOM_GAME_COUNT; ++game)
+    {
+        const std::size_t resource = lands->offset[game];
+        const std::size_t names_at = past + 0x400 * game;
+        const std::size_t help_at = names_at + 0x200;
+        put_u32(image, resource, lands->table_count);
+        put_u32(image, resource + 4 + 4 * lands->artifact_names, static_cast<std::uint32_t>(names_at - resource));
+        put_u32(image, resource + 4 + 4 * lands->artifact_help, static_cast<std::uint32_t>(help_at - resource));
+        put_land_table(image, names_at, names[game]);
+        put_land_table(image, help_at, help[game]);
+    }
+
+    return image;
+}
+
+/**
  * @brief CLOAD as the test's disc has it, unpacked: the Japanese disc's chart, code 0x20 as \u3042, 0x21 as \u3044
  *        and the two-byte 0x19 0x01 as \u30A2, in Shift-JIS.
  * @return The image.
@@ -351,6 +418,7 @@ static const std::map<std::string, std::string> s_disc = {
     {"ANA/MAPINFO/S.IMG", scene_file()},
     {"BIN/CLOAD.BIN", "packed:" + cload_overlay()},
     {"BIN/FIELD.BIN", "packed:" + s_field_overlay},
+    {"BIN/MENU.BIN", "packed:" + menu_overlay()},
     {"BIN/PACKED.BIN", "packed:unpacked"},
     {"BIN/WMAP.BIN", "packed:" + wmap_overlay()},
 };
@@ -1023,7 +1091,90 @@ static int options()
     CHECK(refused_because("same-choice", "two choices called a"));
     CHECK(refused_because("bad-id", "lowercase letters, digits and underscores"));
     CHECK(refused_because("unknown-switch", "a switch this lom-native doesn't have: fly"));
+    CHECK(refused_because("kept-old-api", "its option x is kept per game, which needs \"api\": 6"));
+    CHECK(refused_because("kept-not-bool", "its option x's \"per_game\" has to be true or false"));
     lom_native_mods_stop();
+    return 0;
+}
+
+/**
+ * @brief Check the keeper mod's option is on a choice right now, as lom.option gives it.
+ * @param option The option's id.
+ * @param choice The choice's id.
+ * @return Whether it's on that choice.
+ */
+static bool keeper_on(const char* option, const char* choice)
+{
+    const char* found = lom_native_mods_option("keeper", option);
+    return found && std::strcmp(found, choice) == 0;
+}
+
+/**
+ * @brief The choices a game keeps, as a save gets them.
+ * @param game_id The game.
+ * @return Its lines.
+ */
+static std::string kept_choices(unsigned game_id)
+{
+    char text[256];
+    const int length = lom_native_mods_save_choices(game_id, text, sizeof(text));
+    return std::string(text, static_cast<std::size_t>(length > 0 ? length : 0));
+}
+
+/**
+ * @brief Check options a game keeps: a new game takes the choice F1 is on and keeps it, with its switches, whatever F1
+ *        says later; another option still follows F1; the choices go into a save and come back with it, a choice the
+ *        mod no longer has gives way to F1's, and another mod's choices are kept as they are; and lom.option gives the
+ *        choice that counts, and stops a mod that asks for an option it hasn't got.
+ * @return 0. A failed check stops the test.
+ */
+static int options_kept()
+{
+    CHECK(load("options-kept") == 1);
+    CHECK_DETAIL(lom_native_mods_running(0), notice_about("keeper") >= 0 ? lom_native_notice_detail(notice_about("keeper")) : "");
+    const int doors = lom_native_mod_options_find("keeper", "doors");
+    const int speed = lom_native_mod_options_find("keeper", "speed");
+    CHECK(doors >= 0 && speed >= 0 && lom_native_mod_options_per_game(doors) && !lom_native_mod_options_per_game(speed));
+    CHECK(lom_native_mod_options_find("keeper", "nope") < 0 && lom_native_mods_option("keeper", "nope") == nullptr);
+    CHECK(keeper_on("doors", "off") && lom_native_mod_options_game_choice(doors) == -1 && kept_choices(7).empty());
+
+    lom_native_mod_options_choose(doors, 1);
+    CHECK(lom_native_switch(LOM_SWITCH_ALWAYS_RUN));
+    lom_native_mods_game_start(7, 0);
+    CHECK(lom_native_mod_options_game_choice(doors) == 1 && keeper_on("doors", "local"));
+    lom_native_mod_options_choose(doors, 0);
+    lom_native_mod_options_choose(speed, 1);
+    CHECK(keeper_on("doors", "local") && keeper_on("speed", "fast") && lom_native_mod_options_chosen(doors) == 0);
+    CHECK(lom_native_switch(LOM_SWITCH_ALWAYS_RUN));
+    lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 2);
+    CHECK(lom_native_mods_running(0));
+    CHECK(kept_choices(7) == "keeper:doors=local\n");
+    char small[8];
+    CHECK(lom_native_mods_save_choices(7, small, sizeof(small)) == 0);
+
+    const std::string saved = "other:mode=x\nkeeper:doors=off\nnot a choice\n";
+    lom_native_mods_choices_loaded(8, saved.data(), static_cast<int>(saved.size()));
+    lom_native_mod_options_choose(doors, 1);
+    lom_native_mods_game_start(8, 0);
+    CHECK(keeper_on("doors", "off") && !lom_native_switch(LOM_SWITCH_ALWAYS_RUN));
+    CHECK(kept_choices(8) == "keeper:doors=off\nother:mode=x\n");
+
+    const std::string gone = "keeper:doors=gone\n";
+    lom_native_mods_choices_loaded(9, gone.data(), static_cast<int>(gone.size()));
+    lom_native_mods_game_start(9, 0);
+    CHECK(keeper_on("doors", "local") && kept_choices(9) == "keeper:doors=local\n");
+
+    lom_native_mod_options_choose(doors, 0);
+    lom_native_mods_game_start(8, 0);
+    CHECK(keeper_on("doors", "off"));
+    lom_native_mods_game_start(7, 0);
+    CHECK(keeper_on("doors", "local") && lom_native_switch(LOM_SWITCH_ALWAYS_RUN));
+    lom_native_mods_hook(LOM_MOD_HOOK_SCENE_ENTER, 1);
+    CHECK(!lom_native_mods_running(0));
+    CHECK(std::strstr(lom_native_notice_detail(notice_about("keeper")), "there's no option nope") != nullptr);
+
+    lom_native_mods_stop();
+    CHECK(lom_native_mod_options_count() == 0 && kept_choices(7).empty());
     return 0;
 }
 
@@ -1224,6 +1375,7 @@ int main(int argc, char** argv)
         {"examples", examples},   {"notices", notices},     {"surface", surface}, {"cards", cards}, {"games", games},
         {"relations", relations}, {"toggles", toggles},     {"options", options}, {"api5", api5},   {"seeds", seeds},
         {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"game-data", game_data}, {"edits", edits},
+        {"options-kept", options_kept},
     };
     const auto found = cases.find(argv[1]);
 

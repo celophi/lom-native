@@ -35,6 +35,46 @@ assert(items[1].name_at.size == 12 and items[2].name_at.offset == items[1].name_
 assert(items[3].name == "Bag of Tricks" and items[3].name_at.size == 12)
 assert(items[0x59].id == 0x58 and items[0x59].kind == "seed" and items[0x59].name == "X")
 assert(items[256].kind == "secondary" and items[256].name_at.offset == items[4].name_at.offset)
+assert(items[1].spare == false and items[0x0B].spare and items[0x10].spare == false and items[256].spare)
+
+assert(lom.items.record_size == 64)
+local fields = lom.items.record_fields
+assert(fields.name.offset == 0 and fields.name.size == 20 and fields.info.offset == 0x14 and fields.derived.offset == 0x24)
+assert(fields.derived.size == 8 and fields.attributes.offset == 0x30 and fields.value.offset == 0x34 and fields.key.size == 8)
+
+--- An item record: a name, then the rest from the info word on.
+local function record(name, category, item_type, material, derived)
+    local info = category << 8 | item_type << 10 | material << 16
+    return name .. string.rep("\0", 20 - #name) .. string.pack("<I4I4I4", info, 0x87654321, 0x00000F01) .. "\1\2\3\4" .. derived
+        .. string.pack("<I1I1I2", 0x11, 0x22, 0x0305) .. "\5\6\7\8" .. string.pack("<i4I4I4", -2, 9, 10)
+end
+
+local sword = assert(lom.items.record("xx" .. record("Iron Sword", 0, 3, 1, string.pack("<I2", 300) .. "\1\2\3\4\5\6"), 2))
+assert(sword.offset == 2 and sword.name == "Iron Sword" and sword.category == "weapon" and sword.type == 3 and sword.material == 1)
+assert(sword.info == 3 << 10 | 1 << 16 and sword.power == 300 and #sword.stats == 6 and sword.stats[6] == 6 and sword.defense == nil)
+assert(#sword.levels == 8 and sword.levels[1] == 1 and sword.levels[2] == 2 and sword.levels[8] == 8)
+assert(sword.modifiers[1] == 1 and sword.modifiers[2] == 0 and sword.modifiers[3] == 15 and sword.modifiers[4] == 0)
+assert(sword.specials[1] == 1 and sword.specials[4] == 4 and sword.status_flags == 0x11 and sword.element_flags == 0x22)
+assert(sword.effect == 0x0305 and sword.attributes[1] == 5 and sword.attributes[4] == 8 and sword.value == -2)
+assert(sword.key[1] == 9 and sword.key[2] == 10 and #sword.derived == 8 and sword.derived[1] == 300 & 0xFF)
+
+local helm = assert(lom.items.record(record("", 1, 2, 0x3F, string.pack("<I2I2I2I2", 1, 2, 3, 999))))
+assert(helm.name == nil and helm.category == "armor" and helm.material == 0x3F and helm.power == nil)
+assert(#helm.defense == 4 and helm.defense[1] == 1 and helm.defense[4] == 999)
+
+local harp = assert(lom.items.record(record("Harp", 2, 1, 5, "\7\8\9\0\0\0\0\0")))
+assert(harp.category == "instrument" and harp.spirit == 7 and harp.spell == 8 and harp.power == 9 and harp.defense == nil)
+assert(assert(lom.items.record(record("Odd", 3, 0, 0, string.rep("\0", 8)))).category == "other")
+
+local short, why = lom.items.record(string.rep("\0", 63))
+assert(short == nil and why == "there's no whole item record there", why)
+assert(lom.items.record("x" .. string.rep("\0", 64), 2) == nil and lom.items.record(string.rep("\0", 64), -1) == nil)
+
+assert(lom.lands.count == 64 and lom.lands.path == "BIN/MENU.BIN")
+local lands_list = assert(lom.lands.list())
+assert(#lands_list == 64 and lands_list[1].land == 0 and lands_list[1].artifact == "Mailbox" and lands_list[1].help == "Mail.")
+assert(lands_list[2].artifact == "Colorblocks" and lands_list[2].artifact_at.size == 11 and lands_list[2].help_at.size == 7)
+assert(lands_list[1].spare == false and lands_list[7].spare and lands_list[7].artifact == "" and lands_list[64].spare)
 
 assert(lom.text("Rabite\0junk") == "Rabite")
 assert(lom.text("xx\x14\x1F\x03yy", 2, 3) == " theing ")

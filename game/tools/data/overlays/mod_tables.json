@@ -1,5 +1,5 @@
 {
-    "about": "What lom-native's mods can read from the game's overlays, by names chosen for mods. Each name points at a symbol in game/config/VERSION/symbols, so a symbol can be renamed without breaking a mod: tools/build/generate_mod_tables.py turns this into C for src/data with each symbol's offset in the unpacked overlay (its address minus the overlay's vram) on both discs, and fails the build when one is missing. A table's fields are laid out in order with their natural alignment, like the C struct. item_kinds cover the inventory item ids 0 to 255, following the game's own lists in GOSUB. text_chart is CLOAD's character chart, which the Japanese disc's text codes go through.",
+    "about": "What lom-native's mods can read from the game's overlays, by names chosen for mods. Each name points at a symbol in game/config/VERSION/symbols, so a symbol can be renamed without breaking a mod: tools/build/generate_mod_tables.py turns this into C for src/data with each symbol's offset in the unpacked overlay (its address minus the overlay's vram) on both discs, and fails the build when one is missing. A table's fields are laid out in order with their natural alignment, like the C struct. item_kinds cover the inventory item ids 0 to 255, following the game's own lists in GOSUB. spare_items are the ids the game never uses: on the US disc each repeats the name of the real item after it, or is dashes, and on the Japanese disc each has a placeholder name instead; no chest, drop or shop on either disc gives one. lands is MENU's text resource, a count of tables and each one's offset from its start; artifact_names and artifact_help are the tables with each land's artifact, by land. spare_lands have no artifact: its help is empty, or only the code 0x80 on the US disc or a wide space on the Japanese one, though some repeat a real artifact's name. text_chart is CLOAD's character chart, which the Japanese disc's text codes go through.",
     "tables": [
         {
             "name": "monster_levels",
@@ -33,6 +33,16 @@
         {"kind": "meat", "first": 133, "last": 143},
         {"kind": "secondary", "first": 144, "last": 255}
     ],
+    "spare_items": [[10, 14], [57, 60], [151, 159], [174, 175], [181, 191], [197, 207], [211, 215], [218, 223], [231, 239], [245, 251], [254, 255]],
+    "lands": {
+        "overlay": "MENU",
+        "symbol": "g_menu_state_data",
+        "table_count": 34,
+        "artifact_names": 5,
+        "artifact_help": 4,
+        "count": 64,
+        "spare_lands": [[6, 6], [14, 14], [20, 20], [22, 22], [28, 29], [34, 63]]
+    },
     "text_chart": {
         "overlay": "CLOAD",
         "chart": "g_glyph_single_byte_chart",

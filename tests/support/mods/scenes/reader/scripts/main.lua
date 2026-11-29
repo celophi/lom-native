@@ -84,7 +84,8 @@ assert(made.item == 0 and made.generated and made.price == 50)
 assert(made.template_at.offset == 0x6C + 208 + 4 and made.template_at.size == 64)
 
 local facts = assert(lom.scenes.facts(lom.disc_file("ANA/MAPINFO/S.IMG")))
-assert(facts.resources == nil and #facts.monsters == 1 and facts.monsters[1].drops[3].reward == facts.rewards[1] and #facts.shops == 1)
+assert(#facts.resources == 3 and facts.resources[2].kind == "shop_lists" and facts.resources[3].offset == scene.resources[3].offset)
+assert(facts.sections == nil and #facts.monsters == 1 and facts.monsters[1].drops[3].reward == facts.rewards[1] and #facts.shops == 1)
 assert(facts.scripts == nil and facts.layout == nil and #facts.doors == 1 and facts.doors[1].spawn_at.offset == 0x6A)
 assert(lom.scenes.facts("ABCDEFGH") == nil)
 

@@ -341,3 +341,36 @@ const char* lom_text_table_read(const uint8_t* image, size_t size, uint32_t offs
 
     return NULL;
 }
+
+/**
+ * @brief Read a little-endian 32-bit number.
+ * @param bytes Where it starts.
+ * @return The number.
+ */
+static uint32_t read_u32(const uint8_t* bytes)
+{
+    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
+}
+
+const char* lom_text_resource_table(const uint8_t* image, size_t size, uint32_t resource, uint32_t table_count, uint32_t table, uint32_t* offset)
+{
+    if ((uint64_t)resource + 4 + 4 * (uint64_t)table_count > size)
+    {
+        return "text resource runs past the end of the overlay";
+    }
+
+    if (read_u32(image + resource) != table_count || table >= table_count)
+    {
+        return "text resource doesn't have the tables it should";
+    }
+
+    const uint64_t start = (uint64_t)resource + read_u32(image + resource + 4 + 4 * table);
+
+    if (start >= size)
+    {
+        return "text resource table outside the overlay";
+    }
+
+    *offset = (uint32_t)start;
+    return NULL;
+}

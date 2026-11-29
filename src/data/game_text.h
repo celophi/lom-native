@@ -98,6 +98,19 @@ char* lom_text_decode(const uint8_t* bytes, size_t size, int game, const LomText
  */
 const char* lom_text_table_read(const uint8_t* image, size_t size, uint32_t offset, int game, uint32_t count, LomTextSpan* spans);
 
+/**
+ * @brief Find one table of a text resource, like MENU's: a 32-bit count of tables, then each table's 32-bit offset
+ *        from the resource's start.
+ * @param image The overlay the resource is in.
+ * @param size Its size.
+ * @param resource Where the resource starts.
+ * @param table_count How many tables it has.
+ * @param table Which one, from 0.
+ * @param offset Gets where that table starts in the overlay.
+ * @return NULL, or what's wrong with the resource.
+ */
+const char* lom_text_resource_table(const uint8_t* image, size_t size, uint32_t resource, uint32_t table_count, uint32_t table, uint32_t* offset);
+
 #ifdef __cplusplus
 }
 #endif
