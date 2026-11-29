@@ -1284,6 +1284,77 @@ const char* lom_event_scripts_read(const uint8_t* data, const LomSceneHeader* he
     return error;
 }
 
+int64_t lom_event_instruction_at(const LomEventScripts* scripts, int64_t offset)
+{
+    uint32_t low = 0;
+    uint32_t high = scripts->instruction_count;
+
+    while (low < high)
+    {
+        const uint32_t middle = low + (high - low) / 2;
+        const int64_t found = scripts->instructions[middle].offset;
+
+        if (found == offset)
+        {
+            return middle;
+        }
+
+        if (found < offset)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
+    }
+
+    return -1;
+}
+
+uint32_t lom_event_reach(const LomEventScripts* scripts, uint32_t entry, uint8_t* reached, uint32_t* stack)
+{
+    uint32_t count = 0;
+    uint32_t depth = 0;
+
+    memset(reached, 0, scripts->instruction_count);
+
+    if (entry >= scripts->entry_count || scripts->entries[entry].kind != LOM_ENTRY_CODE || !scripts->entries[entry].resolved)
+    {
+        return 0;
+    }
+
+    const int64_t first = lom_event_instruction_at(scripts, scripts->entries[entry].target);
+
+    if (first < 0)
+    {
+        return 0;
+    }
+
+    reached[first] = 1;
+    stack[depth++] = (uint32_t)first;
+
+    while (depth)
+    {
+        const LomEventInstruction* instruction = &scripts->instructions[stack[--depth]];
+        ++count;
+
+        for (uint32_t i = 0; i < instruction->successor_count; ++i)
+        {
+            const LomEventSuccessor* successor = &scripts->successors[instruction->first_successor + i];
+            const int64_t next = successor->has_target ? lom_event_instruction_at(scripts, successor->target) : -1;
+
+            if (next >= 0 && !reached[next])
+            {
+                reached[next] = 1;
+                stack[depth++] = (uint32_t)next;
+            }
+        }
+    }
+
+    return count;
+}
+
 void lom_event_scripts_free(LomEventScripts* scripts)
 {
     free(scripts->entries);

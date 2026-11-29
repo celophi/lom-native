@@ -141,7 +141,7 @@ static const std::set<std::string> s_api_4 = grown(s_api_3, {"mod.json options"}
 static const std::set<std::string> s_api_5 = grown(s_api_4, {"lom.game", "lom.seed", "lom.disc_file", "lom.disc_files", "lom.unpack", "lom.bytes", "lom.random",
                                                              "hook game_start", "hook file_load", "hook artifact_award", "mod.json seed"});
 
-static const std::set<std::string> s_api_6 = grown(s_api_5, {"lom.edit", "lom.scenes.read", "lom.scenes.path", "lom.scenes.number", "lom.scenes.paths",
+static const std::set<std::string> s_api_6 = grown(s_api_5, {"lom.edit", "lom.scenes.read", "lom.scenes.facts", "lom.scenes.path", "lom.scenes.number", "lom.scenes.paths",
                                                              "lom.scenes.count", "lom.scenes.layout_fields"});
 
 static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}, {6, s_api_6}};

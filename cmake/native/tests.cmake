@@ -263,7 +263,7 @@ include(cmake/tests/routes.cmake)
 add_executable(lom-mod-files-provider-contract tests/providers/mod_files_provider_contract.cpp)
 target_link_libraries(lom-mod-files-provider-contract PRIVATE lom_mod_manifest)
 
-foreach(name IN ITEMS scene-file event-script)
+foreach(name IN ITEMS scene-file event-script scene-facts)
     string(REPLACE "-" "_" source "${name}")
     add_executable(lom-${name}-test tests/unit/${source}_test.c)
     target_link_libraries(lom-${name}-test PRIVATE lom_data)

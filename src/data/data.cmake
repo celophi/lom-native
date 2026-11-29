@@ -11,6 +11,7 @@ if(NOT TARGET lom_data)
     add_library(lom_data STATIC
         "${CMAKE_CURRENT_LIST_DIR}/scene_file.c"
         "${CMAKE_CURRENT_LIST_DIR}/event_script.c"
+        "${CMAKE_CURRENT_LIST_DIR}/scene_facts.c"
         "${LOM_EVENT_OPCODES_INC}")
     target_compile_features(lom_data PUBLIC c_std_11)
     target_include_directories(lom_data PUBLIC "${CMAKE_CURRENT_LIST_DIR}" PRIVATE "${LOM_EVENT_OPCODES_DIR}")

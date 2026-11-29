@@ -43,6 +43,18 @@ assert(#door.successors == 1 and door.successors[1].kind == "scene_change" and d
 assert(#scripts.undecoded == 1 and scripts.undecoded[1].offset == 0x6B and scripts.undecoded[1].size == 1)
 assert(#scripts.variables == 1 and scripts.variables[1] == 0x1234)
 
+assert(#scene.chests == 0 and #scene.artifacts == 0 and #scene.doors == 1)
+local exit = scene.doors[1]
+assert(exit.offset == 0x63 and exit.scene_id == 0x0102 and exit.scene == 0x0102 and exit.battle == false)
+assert(exit.scene_at.offset == 0x66 and exit.scene_at.size == 2 and exit.scene_at.encoding == "u16")
+assert(exit.spawn == 9 and exit.spawn_at.offset == 0x6A and exit.spawn_at.size == 1)
+assert(exit.object == 3 and exit.audio == 4)
+assert(#exit.entries == 1 and exit.entries[1] == 0)
+
+local facts = assert(lom.scenes.facts(lom.disc_file("ANA/MAPINFO/S.IMG")))
+assert(facts.scripts == nil and facts.layout == nil and #facts.doors == 1 and facts.doors[1].spawn_at.offset == 0x6A)
+assert(lom.scenes.facts("ABCDEFGH") == nil)
+
 local none, why = lom.scenes.read("ABCDEFGH")
 assert(none == nil and why == "its header: truncated scene header", why)
 assert(not pcall(lom.scenes.read), "read without bytes")

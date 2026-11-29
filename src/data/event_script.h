@@ -184,6 +184,25 @@ const char* lom_successor_kind_name(int kind);
 const char* lom_event_scripts_read(const uint8_t* data, const LomSceneHeader* header, LomEventScripts* scripts);
 
 /**
+ * @brief Find the decoded instruction that starts at an offset.
+ * @param scripts The scripts.
+ * @param offset The file offset.
+ * @return The instruction's index in scripts->instructions, or -1 when none starts there.
+ */
+int64_t lom_event_instruction_at(const LomEventScripts* scripts, int64_t offset);
+
+/**
+ * @brief Mark every decoded instruction the scripts can reach from one directory entry, following each successor
+ *        that has a target: falling through, branches, calls and a switch's cases. Nothing is run.
+ * @param scripts The scripts.
+ * @param entry The directory entry, from 0.
+ * @param reached Gets 1 for each instruction reached and 0 for the rest, one byte for each of scripts->instructions.
+ * @param stack Room for the walk, one for each of scripts->instructions.
+ * @return How many instructions were reached; 0 for an entry that isn't decoded code.
+ */
+uint32_t lom_event_reach(const LomEventScripts* scripts, uint32_t entry, uint8_t* reached, uint32_t* stack);
+
+/**
  * @brief Free what lom_event_scripts_read() made, leaving the scripts empty.
  * @param scripts The scripts.
  */

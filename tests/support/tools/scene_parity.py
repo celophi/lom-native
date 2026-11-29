@@ -12,11 +12,14 @@ sys.path.insert(0, str(REPO / "game"))
 from tools.data.scenes.event_scripts import read_event_scripts
 from tools.data.scenes.layout import LAYOUT_RECORD, read_layout_records
 from tools.data.scenes.scene_format import SceneHeader
+from tools.data.scenes.scene_report import CHEST_REWARD_COMMANDS, is_chest_reward, link_scripts
+from tools.data.scenes.script_links import EventLinks
 
 DESCRIPTION = """Check the port's scene decoders (src/data) agree with the Python tools on a whole disc.
 
-Every .IMG file on each disc is decoded by both: the header, the layout records
-and the event scripts, or the error each stops at. The port also says where
+Every .IMG file on each disc is decoded by both: the header, the layout records,
+the event scripts and the facts (chests, doors and artifacts), or the error each
+stops at. The port also says where
 each operand is in the file, which the Python tools don't, so those offsets are
 checked by reading the operand back from the file.
 """
@@ -123,6 +126,77 @@ def check_offsets(data: bytes, scripts: dict) -> list[str]:
     return problems
 
 
+def fact_operand(operand: dict | None) -> list:
+    """A Python operand in the shape the port's facts print, leaving out its offset and size.
+
+    @param operand The operand, or None when the instruction hasn't it.
+    @return [value, reference, encoding].
+    """
+    if operand is None:
+        return [None, None, None]
+    return [operand.get("value"), operand.get("reference"), operand["encoding"]]
+
+
+def python_facts(data: bytes, header: SceneHeader, records: list, events: dict) -> dict:
+    """The Python tools' chests, doors and artifacts for a scene, in the port's shape.
+
+    @param data The scene file.
+    @param header Its header.
+    @param records Its layout records.
+    @param events What read_event_scripts() returned for it.
+    @return The facts.
+    """
+    section = data[header.event_scripts:header.strings]
+    links = EventLinks(events)
+    chests = []
+    for index, record in enumerate(records):
+        if not record.is_common_chest(section):
+            continue
+        offset = header.layout + 4 + index * LAYOUT_RECORD.size
+        givers, rewards = set(), set()
+        for script in link_scripts(record, True, links)[0]:
+            if script["kind"] != "event_script" or not script["enabled"]:
+                continue
+            for instruction in links.resolve(script["entry"])["instructions"]:
+                if is_chest_reward(instruction):
+                    givers.add(instruction["offset"])
+                    rewards.add(CHEST_REWARD_COMMANDS[instruction["operands"]["subcommand"]["value"]])
+        chests.append([index, offset, record.scripts[4], offset + 24, record.scripts[5] & 0x7FFF, int(bool(record.scripts[5] & 0x8000)),
+                       offset + 26, "loot" if givers else "quest", "mixed" if len(rewards) > 1 else next(iter(rewards), None), sorted(givers)])
+    reach = [{instruction["offset"] for instruction in links.resolve(entry)["instructions"]} for entry in range(len(events["entries"]))]
+    doors, artifacts = [], []
+    for instruction in events["instructions"]:
+        entries = [entry for entry, reached in enumerate(reach) if instruction["offset"] in reached]
+        operands = instruction["operands"]
+        if instruction["command"] == "change_scene":
+            doors.append([instruction["offset"], *(fact_operand(operands.get(name)) for name in ("scene_id", "object_id", "audio", "spawn_id")), entries])
+        elif instruction.get("subcommand_name") == "make_land_available":
+            artifacts.append([instruction["offset"], fact_operand(operands.get("argument")), entries])
+    return {"chests": chests, "doors": doors, "artifacts": artifacts}
+
+
+def check_fact_offsets(scripts: dict, facts: dict) -> list[str]:
+    """Check each operand a door or artifact points at is the one in its instruction, at the same offset and size,
+    then leave out the offsets so the facts compare with the Python tools'.
+
+    @param scripts The port's event scripts, as scene_dump printed them (before check_offsets trims them).
+    @param facts The port's facts, as scene_dump printed them.
+    @return What's wrong, if anything.
+    """
+    problems = []
+    instructions = {instruction["offset"]: instruction for instruction in scripts["instructions"]}
+    for kind, names in (("doors", ("scene_id", "object_id", "audio", "spawn_id")), ("artifacts", ("argument",))):
+        for fact in facts[kind]:
+            operands = {operand[0]: operand for operand in instructions[fact[0]]["operands"]}
+            for position, name in enumerate(names, start=1):
+                value, reference, encoding, offset, size = fact[position]
+                expected = operands.get(name)
+                if expected is not None and (offset, size) != (expected[7], expected[8]):
+                    problems.append(f"{fact[0]:08X} {kind} {name}: at {offset:08X}+{size}, but the instruction has it at {expected[7]:08X}+{expected[8]}")
+                fact[position] = [value, reference, encoding]
+    return problems
+
+
 def python_scene(path: Path, data: bytes) -> dict:
     """Decode a scene file with the Python tools, in the port's shape.
 
@@ -147,11 +221,16 @@ def python_scene(path: Path, data: bytes) -> dict:
         result["layout_error"] = str(error)
         result["layout"] = []
     try:
-        result["scripts"] = python_scripts(read_event_scripts(data, header))
+        events = read_event_scripts(data, header)
+        result["scripts"] = python_scripts(events)
         result["scripts_error"] = None
     except ValueError as error:
         result["scripts_error"] = str(error)
         result["scripts"] = None
+        return result
+    if result["layout_error"] is None:
+        result["facts_error"] = None
+        result["facts"] = python_facts(data, header, records, events)
     return result
 
 
@@ -196,6 +275,8 @@ def check_disc(dump: Path, disc: Path) -> tuple[int, list[str]]:
             native = json.loads(line)
             data = path.read_bytes()
             name = path.relative_to(disc)
+            if native.get("facts"):
+                problems.extend(f"{name}: {problem}" for problem in check_fact_offsets(native["scripts"], native["facts"]))
             if native.get("scripts"):
                 problems.extend(f"{name}: {problem}" for problem in check_offsets(data, native["scripts"]))
             python = python_scene(path, data)

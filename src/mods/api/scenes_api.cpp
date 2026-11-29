@@ -2,6 +2,7 @@
 
 #include "event_script.h"
 #include "lom_native_mod_disc.h"
+#include "scene_facts.h"
 #include "scene_file.h"
 
 extern "C"
@@ -53,6 +54,10 @@ struct Scene
     std::uint32_t layout_count;
 
     LomEventScripts scripts;
+
+    LomSceneFacts facts;
+
+    bool whole;
 };
 
 /**
@@ -321,6 +326,156 @@ void push_scripts(lua_State* state, const LomEventScripts& scripts)
 }
 
 /**
+ * @brief Set a field to a table saying where an operand a fact points at is: its offset, its size (0 for one the
+ *        descriptor alone gives, which has no bytes to change), how it's stored, and the variable it reads, if any.
+ * @param state The state.
+ * @param name The field.
+ * @param operand The operand.
+ */
+void set_at(lua_State* state, const char* name, const LomEventOperand& operand)
+{
+    if (!operand.name)
+    {
+        return;
+    }
+
+    lua_createtable(state, 0, 4);
+    set_integer(state, "offset", operand.offset);
+    set_integer(state, "size", operand.size);
+    set_string(state, "encoding", lom_operand_encoding_name(operand.encoding));
+
+    if (operand.encoding == LOM_OPERAND_VARIABLE)
+    {
+        set_integer(state, "variable", operand.reference);
+    }
+
+    lua_setfield(state, -2, name);
+}
+
+/**
+ * @brief Set a field to an operand's value, when it has one stored in the script rather than read from a variable.
+ * @param state The state.
+ * @param name The field.
+ * @param operand The operand.
+ */
+void set_value(lua_State* state, const char* name, const LomEventOperand& operand)
+{
+    if (operand.flags & LOM_OPERAND_HAS_VALUE)
+    {
+        set_integer(state, name, operand.value);
+    }
+}
+
+/**
+ * @brief Set a field to a list from the facts' shared list.
+ * @param state The state.
+ * @param name The field.
+ * @param facts The facts.
+ * @param first Where the list starts.
+ * @param count How long it is.
+ */
+void set_list(lua_State* state, const char* name, const LomSceneFacts& facts, std::uint32_t first, std::uint32_t count)
+{
+    lua_createtable(state, static_cast<int>(count), 0);
+
+    for (std::uint32_t i = 0; i < count; ++i)
+    {
+        lua_pushinteger(state, facts.list[first + i]);
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -2, name);
+}
+
+/**
+ * @brief Set the chests, doors and artifacts fields on the table on top of the stack.
+ * @param state The state.
+ * @param scene The decoded scene.
+ */
+void set_facts(lua_State* state, const Scene& scene)
+{
+    static const char* const kinds[] = {"quest", "loot"};
+    static const char* const rewards[] = {nullptr, "item", "money", "mixed"};
+    const LomSceneFacts& facts = scene.facts;
+
+    lua_createtable(state, static_cast<int>(facts.chest_count), 0);
+
+    for (std::uint32_t i = 0; i < facts.chest_count; ++i)
+    {
+        const LomChest& chest = facts.chests[i];
+        LomLayoutRecord record;
+        lom_layout_record_read(scene.data, &scene.header, chest.record, &record);
+        lua_createtable(state, 0, 14);
+        set_integer(state, "record", chest.record);
+        set_integer(state, "offset", chest.record_offset);
+        set_integer(state, "x", record.position & 0xFFFF);
+        set_integer(state, "z", (record.position >> 16) & 0x7FF);
+        set_integer(state, "contents", chest.contents);
+        set_integer(state, chest.reward == LOM_CHEST_REWARD_MONEY ? "money" : "item", chest.contents);
+        push_span(state, chest.contents_offset, 2);
+        lua_setfield(state, -2, "contents_at");
+        set_integer(state, "chest_id", chest.chest_id);
+        lua_pushboolean(state, chest.alternate_facing);
+        lua_setfield(state, -2, "alternate_facing");
+        push_span(state, chest.setting_offset, 2);
+        lua_setfield(state, -2, "setting_at");
+        set_string(state, "kind", kinds[chest.kind]);
+
+        if (rewards[chest.reward])
+        {
+            set_string(state, "reward", rewards[chest.reward]);
+        }
+
+        set_list(state, "givers", facts, chest.first_giver, chest.giver_count);
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -2, "chests");
+    lua_createtable(state, static_cast<int>(facts.door_count), 0);
+
+    for (std::uint32_t i = 0; i < facts.door_count; ++i)
+    {
+        const LomDoor& door = facts.doors[i];
+        lua_createtable(state, 0, 14);
+        set_integer(state, "offset", door.offset);
+
+        if (door.scene_id.flags & LOM_OPERAND_HAS_VALUE)
+        {
+            set_integer(state, "scene_id", door.scene_id.value);
+            set_integer(state, "scene", door.scene_id.value & LOM_SCENE_NUMBER_MASK);
+            lua_pushboolean(state, (door.scene_id.value & LOM_SCENE_BATTLE_ENTRY) != 0);
+            lua_setfield(state, -2, "battle");
+        }
+
+        set_at(state, "scene_at", door.scene_id);
+        set_value(state, "spawn", door.spawn_id);
+        set_at(state, "spawn_at", door.spawn_id);
+        set_value(state, "object", door.object_id);
+        set_at(state, "object_at", door.object_id);
+        set_value(state, "audio", door.audio);
+        set_at(state, "audio_at", door.audio);
+        set_list(state, "entries", facts, door.first_entry, door.entry_count);
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -2, "doors");
+    lua_createtable(state, static_cast<int>(facts.artifact_count), 0);
+
+    for (std::uint32_t i = 0; i < facts.artifact_count; ++i)
+    {
+        const LomArtifact& artifact = facts.artifacts[i];
+        lua_createtable(state, 0, 4);
+        set_integer(state, "offset", artifact.offset);
+        set_value(state, "land", artifact.land);
+        set_at(state, "land_at", artifact.land);
+        set_list(state, "entries", facts, artifact.first_entry, artifact.entry_count);
+        lua_rawseti(state, -2, i + 1);
+    }
+
+    lua_setfield(state, -2, "artifacts");
+}
+
+/**
  * @brief Push a decoded scene as Lua tables. Run under lua_pcall, so running out of the mod's memory can't skip
  *        freeing the decoded scene.
  * @param state The state, with a light userdata to the Scene.
@@ -329,7 +484,14 @@ void push_scripts(lua_State* state, const LomEventScripts& scripts)
 int push_scene(lua_State* state)
 {
     const Scene& scene = *static_cast<const Scene*>(lua_touserdata(state, 1));
-    lua_createtable(state, 0, 4);
+    lua_createtable(state, 0, 7);
+    set_facts(state, scene);
+
+    if (!scene.whole)
+    {
+        return 1;
+    }
+
     set_integer(state, "size", static_cast<lua_Integer>(scene.size));
 
     lua_createtable(state, 0, LOM_SCENE_SECTION_COUNT);
@@ -380,16 +542,16 @@ int push_scene(lua_State* state)
 }
 
 /**
- * @brief lom.scenes.read(bytes): decode a scene file: its sections, its layout records and its event scripts, every
- *        value with the offset it's at in the file.
- * @param state The state.
+ * @brief Decode a scene file and push it as Lua tables, all of it or only its facts.
+ * @param state The state, with the file's bytes first.
+ * @param whole Whether to push all of it, or only its chests, doors and artifacts.
  * @return 1: the scene, or 2: nil and why it isn't a scene file this can read.
  */
-int read(lua_State* state)
+int decode(lua_State* state, bool whole)
 {
     std::size_t size = 0;
     const char* bytes = luaL_checklstring(state, 1, &size);
-    Scene scene{reinterpret_cast<const std::uint8_t*>(bytes), size, {}, 0, {}};
+    Scene scene{reinterpret_cast<const std::uint8_t*>(bytes), size, {}, 0, {}, {}, whole};
     char error[128] = "";
 
     if (const char* problem = lom_scene_header_read(scene.data, size, &scene.header))
@@ -404,9 +566,14 @@ int read(lua_State* state)
     {
         std::snprintf(error, sizeof(error), "its event scripts: %s", problem);
     }
+    else if (const char* problem = lom_scene_facts_read(scene.data, &scene.header, &scene.scripts, &scene.facts))
+    {
+        std::snprintf(error, sizeof(error), "its facts: %s", problem);
+    }
 
     if (error[0])
     {
+        lom_scene_facts_free(&scene.facts);
         lom_event_scripts_free(&scene.scripts);
         lua_pushnil(state);
         lua_pushstring(state, error);
@@ -416,6 +583,7 @@ int read(lua_State* state)
     lua_pushcfunction(state, push_scene);
     lua_pushlightuserdata(state, &scene);
     const int status = lua_pcall(state, 1, 1, 0);
+    lom_scene_facts_free(&scene.facts);
     lom_event_scripts_free(&scene.scripts);
 
     if (status != LUA_OK)
@@ -424,6 +592,28 @@ int read(lua_State* state)
     }
 
     return 1;
+}
+
+/**
+ * @brief lom.scenes.read(bytes): decode a scene file: its sections, its layout records, its event scripts and its
+ *        chests, doors and artifacts, every value with the offset it's at in the file.
+ * @param state The state.
+ * @return 1: the scene, or 2: nil and why it isn't a scene file this can read.
+ */
+int read(lua_State* state)
+{
+    return decode(state, true);
+}
+
+/**
+ * @brief lom.scenes.facts(bytes): only a scene file's chests, doors and artifacts, which is all most randomizers
+ *        need, without the tables for every instruction.
+ * @param state The state.
+ * @return 1: the facts, or 2: nil and why it isn't a scene file this can read.
+ */
+int facts(lua_State* state)
+{
+    return decode(state, false);
 }
 
 /**
@@ -536,6 +726,7 @@ int paths(lua_State* state)
 
 const luaL_Reg functions[] = {
     {"read", read},
+    {"facts", facts},
     {"path", path},
     {"number", number},
     {"paths", paths},

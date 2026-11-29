@@ -159,6 +159,7 @@ lom_add_test(NAME disc-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND
 lom_add_test(NAME mod-files-provider TIER 0 NO_HEADLESS LABELS platform COMMAND lom-mod-files-provider-contract)
 lom_add_test(NAME scene-file TIER 0 NO_HEADLESS LABELS mods COMMAND lom-scene-file-test)
 lom_add_test(NAME event-script TIER 0 NO_HEADLESS LABELS mods COMMAND lom-event-script-test)
+lom_add_test(NAME scene-facts TIER 0 NO_HEADLESS LABELS mods COMMAND lom-scene-facts-test)
 if(TARGET lom-scene-dump)
     set(scene_discs @DISC@)
     if(LOM_DISC_ROOT_JP)

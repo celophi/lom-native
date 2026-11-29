@@ -1,4 +1,4 @@
-#include "event_script.h"
+#include "scene_facts.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -182,6 +182,94 @@ static void print_scripts(const LomEventScripts* scripts)
 }
 
 /**
+ * @brief Print an operand a fact points at as [value, reference, encoding, offset, size].
+ * @param operand The operand.
+ */
+static void print_fact_operand(const LomEventOperand* operand)
+{
+    printf("[");
+    print_number(operand->flags & LOM_OPERAND_HAS_VALUE, operand->value);
+    printf(",");
+    print_number(operand->flags & LOM_OPERAND_HAS_REFERENCE, operand->reference);
+    printf(",");
+    print_string(operand->name ? lom_operand_encoding_name(operand->encoding) : NULL);
+    printf(",%u,%u]", operand->offset, operand->size);
+}
+
+/**
+ * @brief Print some of the facts' shared list as a JSON list.
+ * @param facts The facts.
+ * @param first Where in the list.
+ * @param count How many.
+ */
+static void print_list(const LomSceneFacts* facts, uint32_t first, uint32_t count)
+{
+    printf("[");
+
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        printf("%s%u", i ? "," : "", facts->list[first + i]);
+    }
+
+    printf("]");
+}
+
+/**
+ * @brief Print a scene's facts: its chests, doors and artifacts.
+ * @param facts The facts.
+ */
+static void print_facts(const LomSceneFacts* facts)
+{
+    static const char* const kinds[] = {"quest", "loot"};
+    static const char* const rewards[] = {NULL, "item", "money", "mixed"};
+
+    printf("{\"chests\":[");
+
+    for (uint32_t i = 0; i < facts->chest_count; ++i)
+    {
+        const LomChest* chest = &facts->chests[i];
+        printf("%s[%u,%u,%u,%u,%u,%d,%u,\"%s\",", i ? "," : "", chest->record, chest->record_offset, chest->contents, chest->contents_offset,
+               chest->chest_id, chest->alternate_facing, chest->setting_offset, kinds[chest->kind]);
+        print_string(rewards[chest->reward]);
+        printf(",");
+        print_list(facts, chest->first_giver, chest->giver_count);
+        printf("]");
+    }
+
+    printf("],\"doors\":[");
+
+    for (uint32_t i = 0; i < facts->door_count; ++i)
+    {
+        const LomDoor* door = &facts->doors[i];
+        printf("%s[%u,", i ? "," : "", door->offset);
+        print_fact_operand(&door->scene_id);
+        printf(",");
+        print_fact_operand(&door->object_id);
+        printf(",");
+        print_fact_operand(&door->audio);
+        printf(",");
+        print_fact_operand(&door->spawn_id);
+        printf(",");
+        print_list(facts, door->first_entry, door->entry_count);
+        printf("]");
+    }
+
+    printf("],\"artifacts\":[");
+
+    for (uint32_t i = 0; i < facts->artifact_count; ++i)
+    {
+        const LomArtifact* artifact = &facts->artifacts[i];
+        printf("%s[%u,", i ? "," : "", artifact->offset);
+        print_fact_operand(&artifact->land);
+        printf(",");
+        print_list(facts, artifact->first_entry, artifact->entry_count);
+        printf("]");
+    }
+
+    printf("]}");
+}
+
+/**
  * @brief Decode one scene file and print it as one line of JSON: its sections, layout records and event scripts, or
  *        the error each part of it stopped at.
  * @param path The file.
@@ -255,6 +343,26 @@ static int dump(const char* path)
         else
         {
             print_scripts(&scripts);
+        }
+
+        if (!error && !lom_layout_count(data, &header, &count))
+        {
+            LomSceneFacts facts;
+            const char* problem = lom_scene_facts_read(data, &header, &scripts, &facts);
+            printf(",\"facts_error\":");
+            print_string(problem);
+            printf(",\"facts\":");
+
+            if (problem)
+            {
+                fputs("null", stdout);
+            }
+            else
+            {
+                print_facts(&facts);
+            }
+
+            lom_scene_facts_free(&facts);
         }
 
         lom_event_scripts_free(&scripts);

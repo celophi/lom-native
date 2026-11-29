@@ -218,6 +218,7 @@ Most of what a randomizer moves around is in the scene files, one for each of th
 | Call | What it does |
 |---|---|
 | `lom.scenes.read(bytes)` | Reads a scene file into tables. Gives back `nil` and the reason for bytes that aren't one. |
+| `lom.scenes.facts(bytes)` | Only a scene's `chests`, `doors` and `artifacts` (see below), without everything else `read` gives. Much smaller, for reading every scene. |
 | `lom.scenes.path(number)` | Where a scene's file is on the disc, by the number the game uses for it (the one `scene_enter` gets), or `nil`. |
 | `lom.scenes.number(path)` | The other way round: a scene's number from its path, or `nil` for a file that isn't a scene. |
 | `lom.scenes.paths()` | Every scene's path, in order, so the first one is scene 0's. |
@@ -230,6 +231,12 @@ What `read` gives you is the file as it is, decoded but not interpreted, and eve
 - `layout`: one table for each layout record, which is what puts an actor or a chest in the scene. Each has the record's `index` (from 0, the way the game counts them), its `offset`, and its fields: `control`, `kind`, `condition_variable`, `condition_minimum`, `condition_maximum`, `position`, `x`, `z`, `source`, `enabled_events` and `scripts`. `scripts` is a Lua list, so the format's slot 0 is `scripts[1]`.
 - `scripts`: the event scripts, decoded the way the game's event interpreter reads them. `scripts.instructions` is every instruction the scripts can reach, in file order. Each has its `offset`, `size`, `opcode` and `command`, like `"change_scene"`, and its `operands` by name. Each operand has its `value` (or the variable it names, as `reference`), how it's stored as `encoding`, and the `offset` and `size` of its bytes. Instructions also say where they can go next, as `successors`, and a switch has its `cases`.
 - Also under `scripts`: `entries` is the directory the game starts scripts from, `variables` is every variable the scripts name, `undecoded` is the bytes nothing reaches, and `diagnostics` says why anything that should have decoded didn't.
+
+It also works out what the scene means for a randomizer, and these come from `lom.scenes.facts` too:
+
+- `chests`: each of the game's common chests. Each has its layout `record` (from 0), the record's `offset`, `x` and `z`, and what it holds as `contents`, which is also `item` or, for a chest of lucre, `money`. `contents_at` is where that is, to edit it. `chest_id` is the chest's own number: the same chest can be placed in more than one version of a room, and opening it in one empties it in all of them. `kind` is `"loot"` when one of the chest's scripts hands over what's in it, or `"quest"` when none does and an event decides what happens. `reward` is `"item"` or `"money"` for loot. `givers` are the offsets of the instructions that hand it over.
+- `doors`: every instruction that changes scene. `scene` is where it leads, `battle` is whether it's a way into a fight, and `spawn` is where you come in. `scene_id` is the scene with the battle flag, as it's stored. Each one's bytes are at `scene_at`, `spawn_at`, `object_at` and `audio_at`. Many doors store a spawn of 0 or 1 without any bytes for it, and then `spawn_at.size` is 0, so it can't be changed by an edit. `entries` are the directory entries whose scripts reach the door.
+- `artifacts`: every instruction that makes a land's artifact available, with the `land`, where it's stored as `land_at`, and the `entries` that reach it. The `artifact_award` hook is the easier way to swap artifacts, since it also covers the ones the game gives in code.
 
 ```lua
 local scene = assert(lom.scenes.read(lom.disc_file(lom.scenes.path(16))))
@@ -266,6 +273,44 @@ end)
 - If an edit doesn't fit in the file when the game reads it, your mod stops and none of your edits to that file are made.
 - Your edits are made before your `file_load` hook sees the file. When your mod stops, or the player turns it off in F1, its edits aren't made any more.
 - The log says how many edits each mod planned.
+
+### An example: shuffling chests
+
+Here's a whole mod that shuffles what's in the game's chests, using a seed so the same seed gives the same game. Its `mod.json` needs `"api": 6` and `"seed": true`.
+
+```lua
+lom.on("game_start", function(seed)
+    local random = lom.random(seed)
+    local places, items, chests = {}, {}, {}
+
+    for _, path in ipairs(lom.scenes.paths()) do
+        local facts = lom.scenes.facts(lom.disc_file(path))
+        for _, chest in ipairs(facts and facts.chests or {}) do
+            if chest.kind == "loot" and chest.reward == "item" then
+                places[#places + 1] = {path = path, chest = chest}
+                if not items[chest.chest_id] then
+                    items[chest.chest_id] = chest.item
+                    chests[#chests + 1] = chest.chest_id
+                end
+            end
+        end
+    end
+
+    local shuffled = {}
+    for i, id in ipairs(chests) do shuffled[i] = items[id] end
+    random:shuffle(shuffled)
+
+    local new_item = {}
+    for i, id in ipairs(chests) do new_item[id] = shuffled[i] end
+
+    for _, place in ipairs(places) do
+        local at = place.chest.contents_at
+        lom.edit(place.path, at.offset, at.size, new_item[place.chest.chest_id])
+    end
+end)
+```
+
+It shuffles by `chest_id`, so a chest placed in more than one version of a room holds the same thing in all of them. It leaves quest chests and chests of lucre alone. Reading every scene this way takes a couple of seconds at most in `game_start`.
 
 ### A switch in F1
 
@@ -330,7 +375,7 @@ These four need `"api": 2`. A mod that uses them with `"api": 1` is refused, so 
 - `3`: also `in_game_toggle`.
 - `4`: also `options`.
 - `5`: also `seed`, the `game_start`, `file_load` and `artifact_award` hooks, and `lom.game`, `lom.seed`, `lom.disc_file`, `lom.disc_files`, `lom.unpack`, `lom.bytes` and `lom.random`.
-- `6`: also `lom.edit` and `lom.scenes`.
+- `6`: also `lom.edit` and `lom.scenes`, with the chests, doors and artifacts in a scene.
 
 Use the lowest one that has everything your mod needs.
 
