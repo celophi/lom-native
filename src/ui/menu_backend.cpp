@@ -6,6 +6,7 @@
 #include "lom_native_mod_toggles.h"
 #include "lom_native_controls.h"
 #include "lom_native_display.h"
+#include "lom_native_menu.h"
 #include "lom_native_host_audio.h"
 #include "lom_native_remaster.h"
 #include "lom_native_widescreen.h"
@@ -83,6 +84,9 @@ bool GameBackend::remaster_switch_available(int which) const
     case LOM_REMASTER_SWITCH_FACES:
     case LOM_REMASTER_SWITCH_ENCYCLOPEDIA:
     case LOM_REMASTER_SWITCH_TITLE:
+    case LOM_REMASTER_SWITCH_HERO_SELECT:
+    case LOM_REMASTER_SWITCH_DIALOG:
+    case LOM_REMASTER_SWITCH_SHOP:
     case LOM_REMASTER_SWITCH_NAME_ENTRY:
     case LOM_REMASTER_SWITCH_WORLD_SELECT:
     case LOM_REMASTER_SWITCH_WORLD_MAP:
@@ -267,6 +271,11 @@ void GameBackend::restore_bindings(int port)
 std::string GameBackend::binding_message() const
 {
     return menu_runtime().controls().message();
+}
+
+bool GameBackend::circle_confirms() const
+{
+    return lom_native_menu_circle_confirms();
 }
 
 std::string GameBackend::gamepad_name(int port) const

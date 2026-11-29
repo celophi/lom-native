@@ -25,11 +25,13 @@ extern "C"
     void lom_native_title_DrawOTag(void* ordering_table);
 
     /**
-     * @brief Start one of TITLE's frames, before any of its drawing: wide for
-     *        the title menu when Widescreen is on and its backdrop is the
-     *        Remaster's, which is painted wide, and otherwise the original
-     *        view, since the rest of TITLE's screens aren't.
-     * @param menu Nonzero for one of the title menu's frames.
+     * @brief Start one of TITLE's frames, before any of its drawing: wide when
+     *        Widescreen is on and the screen's art is the Remaster's, whose
+     *        title backdrop is painted wide and whose hero picker's wall
+     *        reaches past a wide frame's sides, and otherwise the original
+     *        view.
+     * @param menu Nonzero for one of the title menu's frames, 0 for one of the
+     *        new game's hero picker's.
      */
     void lom_native_title_begin_frame(int menu);
 

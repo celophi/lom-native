@@ -28,6 +28,8 @@
 #include "overlays/menu/menu.h"
 #include "overlays/zukan/zukan.h"
 #include "lom_native_frames.h"
+#include "lom_native_widescreen.h"
+#include "common/hd_text.h"
 
 #define ZUKAN_LAYER_NAV_SPRITES 10
 #define ZUKAN_LAYER_FADE 11
@@ -70,6 +72,27 @@
 #define ZUKAN_LIST_VIEW_WIDTH 184
 #define ZUKAN_LIST_VIEW_HEIGHT 128
 #define ZUKAN_LIST_NAME_X 102
+
+#define ZUKAN_BOOK_FIRST_SPRITE ZUKAN_NAV_SPRITE_COUNT
+#define ZUKAN_REMASTER_LIST_VIEW_X 16
+#define ZUKAN_REMASTER_LIST_VIEW_WIDTH 288
+#define ZUKAN_REMASTER_LIST_NUMBER_X 8
+#define ZUKAN_REMASTER_LIST_NAME_X (SCREEN_WIDTH / 2 - ZUKAN_REMASTER_LIST_VIEW_X)
+#define ZUKAN_REMASTER_HIGHLIGHT_Y 1
+#define ZUKAN_REMASTER_HIGHLIGHT_HEIGHT 13
+#define ZUKAN_REMASTER_SCROLL_WIDTH 13
+#define ZUKAN_REMASTER_SCROLL_HEIGHT 6
+#define ZUKAN_REMASTER_PAGE_X 315
+#define ZUKAN_REMASTER_PAGE_Y 192
+#define ZUKAN_REMASTER_PAGE_BYTES 16
+#define ZUKAN_REMASTER_BAR_BASELINE 222
+#define ZUKAN_REMASTER_ARROW_Y 213
+#define ZUKAN_REMASTER_ARROW_WIDTH 19
+#define ZUKAN_REMASTER_ARROW_HEIGHT 10
+#define ZUKAN_REMASTER_PREVIOUS_X (-8)
+#define ZUKAN_REMASTER_NEXT_X 70
+#define ZUKAN_REMASTER_WORD_GAP 3
+#define ZUKAN_REMASTER_BACK_RIGHT_X 346
 
 #define ZUKAN_VIEW_DETAIL 0
 #define ZUKAN_VIEW_LIST 1
@@ -227,6 +250,7 @@ void zukan_run(RenderContext* render_buffers, s32 category)
 
     g_zukan_render_buffers = render_buffers;
     render_buffers += 2;
+    lom_draw_zukan_begin();
 
     lom_gpu_set_rect(&g_zukan_render_buffers[0].clear_rect, 0, VRAM_BACK_DRAW_Y, SCREEN_WIDTH, VRAM_DRAW_HEIGHT);
     lom_gpu_set_rect(&g_zukan_render_buffers[1].clear_rect, 0, SCREEN_HEIGHT, SCREEN_WIDTH, VRAM_DRAW_HEIGHT);
@@ -255,6 +279,12 @@ void zukan_run(RenderContext* render_buffers, s32 category)
     while (1)
     {
         draw_buffer = next_buffer;
+
+        if (lom_draw_zukan_on())
+        {
+            lom_native_widescreen_begin_frame(1);
+        }
+
         lom_graphics_clear_list(draw_buffer->ot, RENDER_CONTEXT_OT_ENTRY_COUNT);
         draw_buffer->prim_cursor = &draw_buffer->ot[RENDER_CONTEXT_OT_ENTRY_COUNT];
         field_text_reset_scratch();
@@ -297,6 +327,7 @@ void zukan_run(RenderContext* render_buffers, s32 category)
 
     field_reset_input_repeat();
     field_text_reset_windows();
+    lom_draw_zukan_end();
 }
 
 /**
@@ -659,8 +690,129 @@ inline void* zukan_emit_entry_image_tpage(void* packet_cursor, OT_TYPE* ordering
 }
 
 /**
+ * @brief The colour one of the fixed UI sprites is drawn in: the page buttons dim in the list, and the one pressed lit
+ *        as a page turns or the list comes back.
+ * @param sprite_index Index of the UI sprite definition.
+ * @return The colour, as a primitive's colour word.
+ */
+static u32 zukan_ui_sprite_tint(u32 sprite_index)
+{
+    if (g_zukan_view_mode != ZUKAN_VIEW_DETAIL)
+    {
+        return sprite_index < ZUKAN_UI_SPRITE_PAGE_CONTROLS ? ZUKAN_TINT_DIM : GPU_TINT_NEUTRAL;
+    }
+
+    switch (g_zukan_transition_state)
+    {
+    case ZUKAN_TRANSITION_NEXT_FADE_OUT:
+        return sprite_index == ZUKAN_UI_SPRITE_NEXT ? ZUKAN_TINT_HIGHLIGHT : GPU_TINT_NEUTRAL;
+    case ZUKAN_TRANSITION_PREVIOUS_FADE_OUT:
+        return sprite_index == ZUKAN_UI_SPRITE_PREVIOUS ? ZUKAN_TINT_HIGHLIGHT : GPU_TINT_NEUTRAL;
+    case ZUKAN_TRANSITION_RETURN_TO_LIST:
+        return sprite_index == ZUKAN_UI_SPRITE_RETURN ? ZUKAN_TINT_HIGHLIGHT : GPU_TINT_NEUTRAL;
+    default:
+        return GPU_TINT_NEUTRAL;
+    }
+}
+
+/**
+ * @brief Link an empty sprite for the port to draw one of the Remaster's pictures or words over.
+ * @param packet_cursor Primitive-buffer position receiving the sprite.
+ * @param ordering_table Ordering table receiving it.
+ * @return The sprite.
+ */
+static SPRT* zukan_remaster_sprite(void* packet_cursor, OT_TYPE* ordering_table)
+{
+    SPRT* sprite = packet_cursor;
+
+    SET_BGR0_PACKED(sprite, GPU_TINT_NEUTRAL);
+    lom_gpu_init_sprite(sprite);
+    lom_gpu_set_xy0(sprite, 0, 0);
+    lom_gpu_set_wh(sprite, 0, 0);
+    lom_gpu_link(ordering_table, sprite);
+    return sprite;
+}
+
+/**
+ * @brief Draw one of the Remaster's pictures for the encyclopedia (lom_draw_zukan_picture).
+ * @param packet_cursor Primitive-buffer position.
+ * @param ordering_table Ordering table receiving it.
+ * @param picture LOM_ZUKAN_*.
+ * @param x Its left.
+ * @param y Its top.
+ * @param w Its width.
+ * @param h Its height.
+ * @param tint Its colour, as a primitive's colour word.
+ * @return Primitive-buffer address after it.
+ */
+static void* zukan_remaster_picture(void* packet_cursor, OT_TYPE* ordering_table, s32 picture, s32 x, s32 y, s32 w, s32 h, u32 tint)
+{
+    SPRT* sprite = zukan_remaster_sprite(packet_cursor, ordering_table);
+
+    lom_draw_zukan_picture((u8*)sprite + __builtin_offsetof(P_TAG, r0), picture, x, y, w, h, tint);
+    return sprite + 1;
+}
+
+/**
+ * @brief Write one of the Remaster's words for the encyclopedia's bar (lom_draw_zukan_word), or draw the PS1's sprite
+ *        for it when the Remaster hasn't the word.
+ * @param packet_cursor Primitive-buffer position.
+ * @param ordering_table Ordering table receiving it.
+ * @param word LOM_ZUKAN_WORD_*.
+ * @param x Its left, or its right for LOM_CARDS_ALIGN_RIGHT.
+ * @param align LOM_CARDS_ALIGN_*.
+ * @param sprite_index The PS1's UI sprite for the same, whose colour it takes.
+ * @param width Set to its width, or 0 when it's the PS1's.
+ * @return Primitive-buffer address after it.
+ */
+static void* zukan_remaster_word(void* packet_cursor, OT_TYPE* ordering_table, s32 word, s32 x, s32 align, u32 sprite_index, s32* width)
+{
+    SPRT* sprite = zukan_remaster_sprite(packet_cursor, ordering_table);
+    int written_width = 0;
+
+    if (lom_draw_zukan_word((u8*)sprite + __builtin_offsetof(P_TAG, r0), word, x, ZUKAN_REMASTER_BAR_BASELINE, align, zukan_ui_sprite_tint(sprite_index),
+                            &written_width))
+    {
+        *width = written_width;
+        return sprite + 1;
+    }
+
+    *width = 0;
+    return zukan_emit_ui_sprite(sprite + 1, ordering_table, sprite_index, g_zukan_ui_sprites[sprite_index].x, g_zukan_ui_sprites[sprite_index].y,
+                                0);
+}
+
+/**
+ * @brief Draw the encyclopedia's book and bar as the Remaster's: its book over the whole wide screen, and along the bar
+ *        its arrows and its words for PREV., NEXT and BACK, dimmed and lit as the PS1's are.
+ * @param render_ctx Render context for the current frame.
+ * @return Primitive-buffer address after them.
+ */
+static void* zukan_render_remaster_ui(RenderContext* render_ctx)
+{
+    OT_TYPE* ordering_table = &render_ctx->ot[ZUKAN_LAYER_NAV_SPRITES];
+    void* packet_cursor = render_ctx->prim_cursor;
+    s32 width;
+
+    packet_cursor = zukan_remaster_picture(packet_cursor, &render_ctx->ot[ZUKAN_LAYER_UI_SPRITES], LOM_ZUKAN_BOOK, 0, 0, 0, 0, GPU_TINT_NEUTRAL);
+    packet_cursor = zukan_remaster_picture(packet_cursor, ordering_table, LOM_ZUKAN_ARROW_PREVIOUS, ZUKAN_REMASTER_PREVIOUS_X, ZUKAN_REMASTER_ARROW_Y,
+                                           ZUKAN_REMASTER_ARROW_WIDTH, ZUKAN_REMASTER_ARROW_HEIGHT, zukan_ui_sprite_tint(ZUKAN_UI_SPRITE_PREVIOUS));
+    packet_cursor = zukan_remaster_word(packet_cursor, ordering_table, LOM_ZUKAN_WORD_PREVIOUS,
+                                        ZUKAN_REMASTER_PREVIOUS_X + ZUKAN_REMASTER_ARROW_WIDTH + ZUKAN_REMASTER_WORD_GAP, LOM_CARDS_ALIGN_LEFT,
+                                        ZUKAN_UI_SPRITE_PREVIOUS + 1, &width);
+    packet_cursor = zukan_remaster_word(packet_cursor, ordering_table, LOM_ZUKAN_WORD_NEXT, ZUKAN_REMASTER_NEXT_X, LOM_CARDS_ALIGN_LEFT,
+                                        ZUKAN_UI_SPRITE_NEXT - 1, &width);
+    packet_cursor = zukan_remaster_picture(packet_cursor, ordering_table, LOM_ZUKAN_ARROW_NEXT, ZUKAN_REMASTER_NEXT_X + width + ZUKAN_REMASTER_WORD_GAP,
+                                           ZUKAN_REMASTER_ARROW_Y, ZUKAN_REMASTER_ARROW_WIDTH, ZUKAN_REMASTER_ARROW_HEIGHT,
+                                           zukan_ui_sprite_tint(ZUKAN_UI_SPRITE_NEXT));
+    return zukan_remaster_word(packet_cursor, ordering_table, LOM_ZUKAN_WORD_BACK, ZUKAN_REMASTER_BACK_RIGHT_X, LOM_CARDS_ALIGN_RIGHT,
+                               ZUKAN_UI_SPRITE_RETURN, &width);
+}
+
+/**
  * @brief Emit the fixed encyclopedia UI sprites and fade overlay.
  * @param render_ctx Render context for the current frame.
+ * @note Laid out as the Remaster's book, the book and bar are the Remaster's (zukan_render_remaster_ui).
  */
 void zukan_render_ui(RenderContext* render_ctx)
 {
@@ -668,6 +820,12 @@ void zukan_render_ui(RenderContext* render_ctx)
     s32 i;
     void* packet_cursor;
     s32 unused[2];
+
+    if (lom_draw_zukan_on())
+    {
+        render_ctx->prim_cursor = render_screen_fade(zukan_render_remaster_ui(render_ctx), &render_ctx->ot[ZUKAN_LAYER_FADE]);
+        return;
+    }
 
     ordering_table = &render_ctx->ot[ZUKAN_LAYER_NAV_SPRITES];
     packet_cursor = render_ctx->prim_cursor;
@@ -701,42 +859,7 @@ void* zukan_emit_ui_sprite(SPRT* sprite, OT_TYPE* ordering_table, u32 sprite_ind
 {
     ZukanUiSpriteRecord* sprite_record;
 
-    SET_BGR0_PACKED(sprite, GPU_TINT_NEUTRAL);
-
-    if (g_zukan_view_mode != ZUKAN_VIEW_DETAIL)
-    {
-        if (sprite_index < ZUKAN_UI_SPRITE_PAGE_CONTROLS)
-        {
-            SET_BGR0_PACKED(sprite, ZUKAN_TINT_DIM);
-        }
-    }
-    else if ((sprite_index == ZUKAN_UI_SPRITE_PREVIOUS) || (sprite_index == ZUKAN_UI_SPRITE_NEXT) || (sprite_index == ZUKAN_UI_SPRITE_RETURN))
-    {
-        switch (g_zukan_transition_state)
-        {
-        case ZUKAN_TRANSITION_NEXT_FADE_OUT:
-            if (sprite_index == ZUKAN_UI_SPRITE_NEXT)
-            {
-                SET_BGR0_PACKED(sprite, ZUKAN_TINT_HIGHLIGHT);
-            }
-
-            break;
-        case ZUKAN_TRANSITION_PREVIOUS_FADE_OUT:
-            if (sprite_index == ZUKAN_UI_SPRITE_PREVIOUS)
-            {
-                SET_BGR0_PACKED(sprite, ZUKAN_TINT_HIGHLIGHT);
-            }
-
-            break;
-        case ZUKAN_TRANSITION_RETURN_TO_LIST:
-            if (sprite_index == ZUKAN_UI_SPRITE_RETURN)
-            {
-                SET_BGR0_PACKED(sprite, ZUKAN_TINT_HIGHLIGHT);
-            }
-
-            break;
-        }
-    }
+    SET_BGR0_PACKED(sprite, zukan_ui_sprite_tint(sprite_index));
 
     lom_gpu_init_sprite(sprite);
     lom_gpu_set_xy0(sprite, x + 8, y);
@@ -864,8 +987,54 @@ void zukan_update_transition(RenderContext* render_ctx)
 }
 
 /**
+ * @brief Write the page number and the number of pages in the Remaster's book's box for them, as "1/67".
+ * @param packet_cursor Primitive-buffer position.
+ * @param ordering_table Ordering table receiving the text.
+ * @return Primitive-buffer address after it.
+ */
+static u8* zukan_render_remaster_page_count(u8* packet_cursor, OT_TYPE* ordering_table)
+{
+    u8 text[ZUKAN_REMASTER_PAGE_BYTES];
+    s32 values[2];
+    s32 at = 0;
+    s32 i;
+
+    values[0] = g_zukan_displayed_entry + 1;
+    values[1] = g_zukan_entry_count;
+
+    for (i = 0; i < 2; i++)
+    {
+        u8 digits[ZUKAN_PAGE_NUMBER_DIGITS + 1];
+        s32 count = 0;
+        s32 value = values[i];
+
+        do
+        {
+            digits[count++] = '0' + value % 10;
+            value /= 10;
+        } while (value != 0 && count < ZUKAN_PAGE_NUMBER_DIGITS + 1);
+
+        if (i != 0)
+        {
+            text[at++] = '/';
+        }
+
+        while (count > 0)
+        {
+            text[at++] = digits[--count];
+        }
+    }
+
+    text[at] = 0;
+    return field_draw_text((SPRT*)packet_cursor, ordering_table, text, FIELD_TEXT_COLOR_DEFAULT, ZUKAN_REMASTER_PAGE_X, ZUKAN_REMASTER_PAGE_Y,
+                           FIELD_TEXT_ALIGN_CENTER);
+}
+
+/**
  * @brief Draw the encyclopedia entry-list or detail view.
  * @param render_ctx Render context whose primitive cursor is advanced in place.
+ * @note Laid out as the Remaster's book, the list is as wide as its highlight, and the scroll marks, highlight and page
+ *       count are its own.
  */
 void zukan_render_content(RenderContext* render_ctx)
 {
@@ -879,6 +1048,10 @@ void zukan_render_content(RenderContext* render_ctx)
     POLY_F3* tri;
     TILE* tile;
     u8* env_prim;
+    const s32 remaster = lom_draw_zukan_on();
+    const s32 view_x = remaster ? ZUKAN_REMASTER_LIST_VIEW_X : ZUKAN_LIST_VIEW_X;
+    const s32 view_width = remaster ? ZUKAN_REMASTER_LIST_VIEW_WIDTH : ZUKAN_LIST_VIEW_WIDTH;
+    const s32 name_x = remaster ? ZUKAN_REMASTER_LIST_NAME_X : ZUKAN_LIST_NAME_X;
 
     packet_cursor = render_ctx->prim_cursor;
 
@@ -889,7 +1062,13 @@ void zukan_render_content(RenderContext* render_ctx)
         packet_cursor = field_draw_text((SPRT*)packet_cursor, ordering_table, ZUKAN_ARCHIVE_TEXT(category_names_offset, g_zukan_category),
                                         ZUKAN_TITLE_TEXT_COLOR, SCREEN_WIDTH / 2, ZUKAN_TITLE_Y, FIELD_TEXT_ALIGN_CENTER);
 
-        if (g_zukan_scroll_y != 0)
+        if (remaster && g_zukan_scroll_y != 0)
+        {
+            packet_cursor = zukan_remaster_picture(packet_cursor, ordering_table, LOM_ZUKAN_SCROLL_UP, (SCREEN_WIDTH - ZUKAN_REMASTER_SCROLL_WIDTH) / 2,
+                                                   ZUKAN_SCROLL_UP_ARROW_BASE_Y - ZUKAN_REMASTER_SCROLL_HEIGHT, ZUKAN_REMASTER_SCROLL_WIDTH,
+                                                   ZUKAN_REMASTER_SCROLL_HEIGHT, GPU_TINT_NEUTRAL);
+        }
+        else if (g_zukan_scroll_y != 0)
         {
             tri = (POLY_F3*)packet_cursor;
             SET_BGR0_PACKED(tri, ZUKAN_SCROLL_ARROW_COLOR);
@@ -904,7 +1083,13 @@ void zukan_render_content(RenderContext* render_ctx)
             packet_cursor += sizeof(POLY_F3);
         }
 
-        if (g_zukan_scroll_y + ZUKAN_LIST_VIEW_HEIGHT < g_zukan_entry_count * ZUKAN_LIST_ROW_HEIGHT)
+        if (remaster && g_zukan_scroll_y + ZUKAN_LIST_VIEW_HEIGHT < g_zukan_entry_count * ZUKAN_LIST_ROW_HEIGHT)
+        {
+            packet_cursor = zukan_remaster_picture(packet_cursor, ordering_table, LOM_ZUKAN_SCROLL_DOWN, (SCREEN_WIDTH - ZUKAN_REMASTER_SCROLL_WIDTH) / 2,
+                                                   ZUKAN_SCROLL_DOWN_ARROW_BASE_Y, ZUKAN_REMASTER_SCROLL_WIDTH, ZUKAN_REMASTER_SCROLL_HEIGHT,
+                                                   GPU_TINT_NEUTRAL);
+        }
+        else if (g_zukan_scroll_y + ZUKAN_LIST_VIEW_HEIGHT < g_zukan_entry_count * ZUKAN_LIST_ROW_HEIGHT)
         {
             tri = (POLY_F3*)packet_cursor;
             SET_BGR0_PACKED(tri, ZUKAN_SCROLL_ARROW_COLOR);
@@ -941,21 +1126,30 @@ void zukan_render_content(RenderContext* render_ctx)
                 continue;
             }
 
-            pos.x = 0;
             pos.y = row_y;
-            packet_cursor =
-                field_draw_number_wide(ordering_table, (SPRT*)packet_cursor, entry_index + 1, FIELD_TEXT_COLOR_DEFAULT, &pos, FIELD_TEXT_ALIGN_LEFT);
+
+            if (remaster)
+            {
+                pos.x = ZUKAN_REMASTER_LIST_NUMBER_X;
+                packet_cursor = field_draw_number(ordering_table, (SPRT*)packet_cursor, entry_index + 1, FIELD_TEXT_COLOR_DEFAULT, &pos, FIELD_TEXT_ALIGN_LEFT);
+            }
+            else
+            {
+                pos.x = 0;
+                packet_cursor =
+                    field_draw_number_wide(ordering_table, (SPRT*)packet_cursor, entry_index + 1, FIELD_TEXT_COLOR_DEFAULT, &pos, FIELD_TEXT_ALIGN_LEFT);
+            }
 
             if (g_zukan_list_entries[entry_index].available)
             {
                 packet_cursor =
                     field_draw_text((SPRT*)packet_cursor, ordering_table, ZUKAN_ARCHIVE_TEXT(entry_names_offset, g_zukan_list_entries[entry_index].name_index),
-                                    FIELD_TEXT_COLOR_DEFAULT, ZUKAN_LIST_NAME_X, row_y, FIELD_TEXT_ALIGN_CENTER);
+                                    FIELD_TEXT_COLOR_DEFAULT, name_x, row_y, FIELD_TEXT_ALIGN_CENTER);
             }
             else
             {
                 packet_cursor = field_draw_text((SPRT*)packet_cursor, ordering_table, FIELD_UI_TEXT_AT(g_field_ui_text_dashes, FIELD_UI_TEXT_DASHES),
-                                                FIELD_TEXT_COLOR_DEFAULT, ZUKAN_LIST_NAME_X, row_y, FIELD_TEXT_ALIGN_CENTER);
+                                                FIELD_TEXT_COLOR_DEFAULT, name_x, row_y, FIELD_TEXT_ALIGN_CENTER);
             }
         }
 
@@ -970,24 +1164,32 @@ void zukan_render_content(RenderContext* render_ctx)
             row_y = ZUKAN_LIST_VIEW_HEIGHT - ZUKAN_LIST_ROW_HEIGHT;
         }
 
-        tile = (TILE*)packet_cursor;
-        SET_BGR0_PACKED(tile, GPU_COLOR_SELECTED_ROW);
-        lom_gpu_init_tile(tile);
-        lom_gpu_set_semi_trans(tile, 1);
-        lom_gpu_set_xy0(tile, 0, row_y);
-        lom_gpu_set_wh(tile, ZUKAN_LIST_VIEW_WIDTH, ZUKAN_LIST_ROW_HEIGHT - 1);
-        lom_gpu_link(ordering_table, tile);
-        packet_cursor += sizeof(TILE);
+        if (remaster)
+        {
+            packet_cursor = zukan_remaster_picture(packet_cursor, ordering_table, LOM_ZUKAN_HIGHLIGHT, 0, row_y + ZUKAN_REMASTER_HIGHLIGHT_Y, view_width,
+                                                   ZUKAN_REMASTER_HIGHLIGHT_HEIGHT, GPU_TINT_NEUTRAL);
+        }
+        else
+        {
+            tile = (TILE*)packet_cursor;
+            SET_BGR0_PACKED(tile, GPU_COLOR_SELECTED_ROW);
+            lom_gpu_init_tile(tile);
+            lom_gpu_set_semi_trans(tile, 1);
+            lom_gpu_set_xy0(tile, 0, row_y);
+            lom_gpu_set_wh(tile, ZUKAN_LIST_VIEW_WIDTH, ZUKAN_LIST_ROW_HEIGHT - 1);
+            lom_gpu_link(ordering_table, tile);
+            packet_cursor += sizeof(TILE);
+        }
 
         env_prim = packet_cursor;
 
         if (render_ctx->clear_rect.y != VRAM_BACK_DRAW_Y)
         {
-            lom_graphics_default_drawing(&draw_env, ZUKAN_LIST_VIEW_X, SCREEN_HEIGHT + ZUKAN_LIST_VIEW_Y, ZUKAN_LIST_VIEW_WIDTH, ZUKAN_LIST_VIEW_HEIGHT);
+            lom_graphics_default_drawing(&draw_env, view_x, SCREEN_HEIGHT + ZUKAN_LIST_VIEW_Y, view_width, ZUKAN_LIST_VIEW_HEIGHT);
         }
         else
         {
-            lom_graphics_default_drawing(&draw_env, ZUKAN_LIST_VIEW_X, VRAM_BACK_DRAW_Y + ZUKAN_LIST_VIEW_Y, ZUKAN_LIST_VIEW_WIDTH, ZUKAN_LIST_VIEW_HEIGHT);
+            lom_graphics_default_drawing(&draw_env, view_x, VRAM_BACK_DRAW_Y + ZUKAN_LIST_VIEW_Y, view_width, ZUKAN_LIST_VIEW_HEIGHT);
         }
 
         lom_gpu_init_drawing_packet((DR_ENV*)env_prim, &draw_env);
@@ -999,6 +1201,12 @@ void zukan_render_content(RenderContext* render_ctx)
         ordering_table = &render_ctx->ot[ZUKAN_LAYER_DETAIL];
         packet_cursor = zukan_render_detail_text(packet_cursor, ordering_table);
         packet_cursor = zukan_render_detail_sprites((SPRT*)packet_cursor, ordering_table);
+
+        if (remaster)
+        {
+            render_ctx->prim_cursor = zukan_render_remaster_page_count(packet_cursor, ordering_table);
+            return;
+        }
 
         pos.x = ZUKAN_PAGE_SEPARATOR_X;
         pos.y = ZUKAN_PAGE_NUMBER_Y;

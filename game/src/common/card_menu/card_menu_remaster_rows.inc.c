@@ -149,7 +149,8 @@ static void card_menu_append_number(u8* out, s32* at, s32 room, s32 value)
 /**
  * @brief Draw one save's row in the Remaster's layout: its number ("No. 01") or what it is, and for one of this game's
  *        saves the hero's face, the play time ("01:08"), the place and the hero's name; Newest or Oldest, and a + for a
- *        cleared game.
+ *        cleared game. An overlay that defines CARD_MENU_REMASTER_ROW_NOTE(index) adds the note it gives for a row after
+ *        the hero's name, for what its own details window said about that save.
  * @param prim Primitive-buffer cursor.
  * @param ot Ordering-table entry.
  * @param index The save's place in the list.
@@ -232,6 +233,14 @@ static void* card_menu_draw_remaster_row(void* prim, OT_TYPE* ot, s32 index, s32
         prim = card_menu_draw_remaster_picture(prim, ot, row->hero == 0 ? LOM_CARDS_FACE_HERO : LOM_CARDS_FACE_HEROINE, CARD_MENU_ROW_FACE_X,
                                                y + CARD_MENU_ROW_FACE_Y, CARD_MENU_ROW_FACE_SIZE, CARD_MENU_ROW_FACE_SIZE);
     }
+
+#ifdef CARD_MENU_REMASTER_ROW_NOTE
+    if (CARD_MENU_REMASTER_ROW_NOTE(index) != NULL)
+    {
+        prim = card_menu_draw_row_text(prim, ot, CARD_MENU_REMASTER_ROW_NOTE(index), CARD_MENU_ROW_PLACE_X, y + CARD_MENU_ROW_LINE2_BASELINE,
+                                       FIELD_TEXT_ALIGN_LEFT);
+    }
+#endif
 
     return prim;
 }

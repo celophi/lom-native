@@ -51,7 +51,8 @@
     "gname": {
       "containers": {
         "g_panel_data_base": "g_name_entry_tim",
-        "g_name_entry_tim": "g_layout_sprite_sequence"
+        "g_name_entry_tim": "g_layout_sprite_sequence",
+        "g_panel_char_offsets": "g_kanji_cat_entries"
       },
       "symbols": [
         "shared",

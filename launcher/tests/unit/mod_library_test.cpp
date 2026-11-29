@@ -235,6 +235,38 @@ TEST(ModLibrary, keeps_the_seed_for_new_games_beside_the_enabled_mods) {
     EXPECT_FALSE(ModLibrary::parse_seed("12a"));
 }
 
+TEST(ModLibrary, keeps_a_mod_turned_off_in_the_game_off_until_it_is_turned_off_here) {
+    const std::filesystem::path folder = scratch();
+    write_mod(folder, "one", "one");
+    write_mod(folder, "two", "two");
+    write_mod(folder, "three", "three");
+    ASSERT_TRUE(AtomicFile::write(folder / "mods.ini", "one\ntwo\noff=one\noff=two\noff=three\n", nullptr));
+    ModLibrary library(folder);
+    std::vector<ModEntry> entries = library.scan();
+    std::string error;
+
+    EXPECT_TRUE(find(entries, "one")->off_in_game);
+    EXPECT_TRUE(find(entries, "two")->off_in_game);
+    EXPECT_FALSE(find(entries, "three")->off_in_game);
+
+    ASSERT_TRUE(library.save(entries, error)) << error;
+    EXPECT_EQ(AtomicFile::read(folder / "mods.ini", nullptr), std::optional<std::string>("one\ntwo\noff=one\noff=two\n"));
+
+    for (ModEntry& entry : entries) {
+        entry.enabled = entry.id == "one";
+    }
+    ASSERT_TRUE(library.save(entries, error)) << error;
+    EXPECT_EQ(AtomicFile::read(folder / "mods.ini", nullptr), std::optional<std::string>("one\noff=one\n"));
+
+    entries = library.scan();
+    for (ModEntry& entry : entries) {
+        entry.enabled = entry.id != "three";
+    }
+    ASSERT_TRUE(library.save(entries, error)) << error;
+    EXPECT_EQ(AtomicFile::read(folder / "mods.ini", nullptr), std::optional<std::string>("one\ntwo\noff=one\n"));
+    EXPECT_FALSE(find(library.scan(), "two")->off_in_game);
+}
+
 TEST(ModLibrary, adds_a_mod_from_any_folder_under_its_id) {
     const std::filesystem::path folder = scratch();
     const std::filesystem::path downloads = scratch();

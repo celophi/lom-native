@@ -34,14 +34,18 @@ lom_native_runtime_test(lom-remaster-files-provider-contract tests/providers/rem
 lom_native_runtime_test(lom-hd-renderer-provider-contract tests/providers/hd_renderer_provider_contract.c)
 lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_files_provider_contract.c)
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
-foreach(specification IN ITEMS encyclopedia_picture item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
-        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open
-        title_backdrop title_menu world_select_loaded world_select_picture world_select_zoom
+foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
+        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
+        title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition
+        world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
     string(REPLACE "_" "-" name "${specification}")
     lom_native_runtime_test(lom-remaster-${name}-specification tests/behavior/remaster/${specification}_specification.c)
     target_compile_definitions(lom-remaster-${name}-specification PRIVATE _POSIX_C_SOURCE=200809L)
 endforeach()
+add_executable(lom-remaster-title-menu-jp-specification tests/behavior/remaster/title_menu_specification.c)
+target_compile_definitions(lom-remaster-title-menu-jp-specification PRIVATE __psyz VERSION_JP LOM_NATIVE=1 _POSIX_C_SOURCE=200809L)
+target_link_libraries(lom-remaster-title-menu-jp-specification PRIVATE lom_native_runtime_jp lom_native_port_jp)
 lom_native_runtime_test(lom-remaster-movies-integration tests/integration/remaster_movies_integration.c)
 lom_native_runtime_test(lom-crash-report-integration tests/integration/crash_report_integration.c)
 lom_native_runtime_test(lom-field-cd-wait-component tests/component/field_cd_wait_component.c)
@@ -158,6 +162,7 @@ add_dependencies(lom-controller-callback-component lom-controller-callback-fixtu
 lom_native_runtime_test(lom-field-services-component tests/component/field_services_component.c WRAP akao_upload_bank)
 
 lom_native_runtime_test(lom-gte-tables-integration tests/integration/gte_tables_integration.c)
+lom_native_runtime_test(lom-gname-panels-integration tests/integration/gname_panels_integration.c)
 add_executable(lom-japanese-balance-component tests/component/japanese_balance_component.c)
 target_compile_definitions(lom-japanese-balance-component PRIVATE VERSION_US)
 target_link_libraries(lom-japanese-balance-component PRIVATE lom_switches)
@@ -165,6 +170,9 @@ if(LOM_DISC_ROOT_JP)
     add_executable(lom-gte-tables-jp-integration tests/integration/gte_tables_integration.c)
     target_compile_definitions(lom-gte-tables-jp-integration PRIVATE __psyz VERSION_JP LOM_NATIVE=1)
     target_link_libraries(lom-gte-tables-jp-integration PRIVATE lom_native_runtime_jp lom_native_port_jp)
+    add_executable(lom-gname-panels-jp-integration tests/integration/gname_panels_integration.c)
+    target_compile_definitions(lom-gname-panels-jp-integration PRIVATE __psyz VERSION_JP LOM_NATIVE=1)
+    target_link_libraries(lom-gname-panels-jp-integration PRIVATE lom_native_runtime_jp lom_native_port_jp)
 endif()
 
 lom_native_runtime_test(lom-field-lands-component tests/component/field_lands_component.c FIELD)

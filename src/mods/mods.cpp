@@ -38,6 +38,8 @@ constexpr std::size_t path_room = 4096;
 
 constexpr char seed_key[] = "seed=";
 
+constexpr char off_key[] = "off=";
+
 struct LoadedMod
 {
     ModManifest manifest;
@@ -57,6 +59,9 @@ std::vector<LoadedMod> s_loaded;
 
 std::vector<std::string> s_refused;
 
+std::filesystem::path s_folder;
+
+std::vector<std::string> s_off;
 
 std::string s_cards_name;
 
@@ -91,6 +96,17 @@ std::filesystem::path mods_folder()
     }
 
     return path;
+}
+
+/**
+ * @brief A line of mods.ini without the spaces around it.
+ * @param line The line.
+ * @return It trimmed, or empty for a blank line.
+ */
+std::string trimmed(const std::string& line)
+{
+    const std::size_t first = line.find_first_not_of(" \t\r");
+    return first == std::string::npos ? std::string() : line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
 }
 
 /**
@@ -146,8 +162,9 @@ bool parse_seed(const std::string& text, std::uint32_t& seed)
 /**
  * @brief Read mods.ini: the ids it enables, in order, one per line, ignoring
  *        blank lines, lines starting with #, surrounding spaces and repeats;
- *        and a "seed=" line, the seed the launcher sets for new games, kept in
- *        s_seed_setting. A line with "=" is a setting, never an id.
+ *        a "seed=" line, the seed the launcher sets for new games, kept in
+ *        s_seed_setting; and an "off=" line for each mod the player turned off
+ *        in F1, kept in s_off. A line with "=" is a setting, never an id.
  * @param folder The mods folder.
  * @return The ids; empty when there's no mods.ini.
  */
@@ -182,6 +199,10 @@ std::vector<std::string> enabled_ids(const std::filesystem::path& folder)
                 {
                     std::fprintf(stderr, "[lom-native] mods: mods.ini's %s isn't a seed from 0 to 4294967295, so new games get their own.\n", id.c_str());
                 }
+            }
+            else if (id.compare(0, sizeof(off_key) - 1, off_key) == 0)
+            {
+                s_off.push_back(id.substr(sizeof(off_key) - 1));
             }
 
             continue;
@@ -355,6 +376,69 @@ bool listening(const LoadedMod& mod)
 }
 
 /**
+ * @brief Keep which mods the player has turned off in F1 in mods.ini, an "off=" line for each, so they stay off the
+ *        next time the game starts until they're turned back on there. The launcher's list of mods, which decides
+ *        which load and show in F1, stays as it is, and so does the rest of the file. The launcher drops a mod's
+ *        "off=" line when it turns the mod off, so it comes back on. Nothing's written when nothing changes.
+ */
+void save_toggles()
+{
+    std::string text;
+    mod_files_provider().read(s_folder / enabled_list_name, text);
+    std::vector<std::string> lines;
+    std::istringstream input(text);
+
+    for (std::string line; std::getline(input, line);)
+    {
+        lines.push_back(line);
+    }
+
+    const std::vector<std::string> before = lines;
+
+    for (const LoadedMod& mod : s_loaded)
+    {
+        if (mod.toggle < 0)
+        {
+            continue;
+        }
+
+        const std::string off_line = off_key + mod.manifest.id;
+        lines.erase(std::remove_if(lines.begin(), lines.end(), [&](const std::string& line) { return trimmed(line) == off_line; }), lines.end());
+
+        if (!lom_native_mod_toggles_wanted(mod.toggle))
+        {
+            lines.push_back(off_line);
+        }
+    }
+
+    if (lines == before)
+    {
+        return;
+    }
+
+    std::string written;
+
+    for (const std::string& line : lines)
+    {
+        written += line + "\n";
+    }
+
+    if (!mod_files_provider().write(s_folder / enabled_list_name, written))
+    {
+        std::fprintf(stderr, "[lom-native] mods: couldn't save mods.ini, so what was turned off in the game's menu won't stay off.\n");
+    }
+}
+
+/**
+ * @brief Apply a mod turned on or off in F1, then keep it that way in mods.ini.
+ */
+void toggled()
+{
+    apply_switches();
+    save_toggles();
+}
+
+/**
  * @brief Find a loaded mod by index.
  * @param index The index.
  * @return The mod, or NULL when it's out of range.
@@ -380,6 +464,8 @@ int lom_native_mods_start(const char* game_serial)
     {
         return 0;
     }
+
+    s_folder = folder;
 
     for (const std::string& id : enabled_ids(folder))
     {
@@ -410,6 +496,11 @@ int lom_native_mods_start(const char* game_serial)
         if (mod.manifest.in_game_toggle)
         {
             mod.toggle = lom_native_mod_toggles_add(mod.manifest.id.c_str(), mod.manifest.name.c_str(), mod.manifest.description.c_str());
+
+            if (std::find(s_off.begin(), s_off.end(), mod.manifest.id) != s_off.end())
+            {
+                lom_native_mod_toggles_set(mod.toggle, 0);
+            }
         }
     }
 
@@ -430,7 +521,7 @@ int lom_native_mods_start(const char* game_serial)
     }
 
     lom_native_mod_options_set_listener(apply_switches);
-    lom_native_mod_toggles_set_listener(apply_switches);
+    lom_native_mod_toggles_set_listener(toggled);
     apply_switches();
 
     for (LoadedMod& mod : s_loaded)
@@ -467,6 +558,8 @@ void lom_native_mods_stop(void)
     lom_native_mod_options_reset();
     s_loaded.clear();
     s_refused.clear();
+    s_folder.clear();
+    s_off.clear();
     s_cards_name.clear();
     s_scripted_count = 0;
     s_seeded = false;

@@ -7,15 +7,34 @@
 #include "lom_native_time.h"
 #include "lom_native_graphics.h"
 #include "lom_native_gpu_packets.h"
+#include "lom_native_draw.h"
+#include "../../common/card_menu/card_menu_remaster_text.inc.c"
+
+#define CARD_MENU_TITLE_REMASTER_TEXT(prim, ot, text, x, y)                                                                                                    \
+    card_menu_draw_hd_text((prim), (ot), (text), (x), (y) + NIKI_REMASTER_TITLE_BASELINE, FIELD_TEXT_ALIGN_CENTER, LOM_CARDS_TEXT_TITLE)
+#define CARD_MENU_LABEL_REMASTER_TEXT(prim, ot, text, x, y, chosen)                                                                                            \
+    card_menu_draw_hd_text((prim), (ot), (text), (x), (y) + NIKI_REMASTER_LABEL_BASELINE, FIELD_TEXT_ALIGN_CENTER,                                             \
+                           (chosen) ? LOM_CARDS_TEXT_TITLE : LOM_CARDS_TEXT_DIM)
 
 /**
  * @brief Initialize card browsing, drawing resources, and the selected menu mode.
  * @param work Work buffer from FIELD; it is kept in g_niki_work_buffer, which nothing reads.
  * @param mode Menu mode, with zero selecting the entry browser.
+ * @note The port decides first whether the entry browser is laid out as the Remaster's save screens
+ *       (lom_draw_cards_begin); the trade's other pages stay the PS1's.
  */
 void niki_init(void* work, s32 mode)
 {
     RECT rect;
+
+    if (mode == 0)
+    {
+        lom_draw_cards_begin();
+    }
+    else
+    {
+        lom_draw_cards_end();
+    }
 
     g_card_menu_mode = mode;
     g_card_entry_state = CARD_MENU_ENTRY_STATE_CHECKING_CARD;
@@ -103,8 +122,8 @@ void niki_build_ui_elements(void)
     element = card_menu_alloc_element();
     element->draw = card_menu_draw_mode_title;
     element->attr.bits.transition_step = 1;
-    element->attr.bits.x = CARD_MENU_EXCHANGE_TITLE_X;
-    element->attr.bits.y = CARD_MENU_EXCHANGE_TITLE_Y;
+    element->attr.bits.x = lom_draw_cards_on() ? NIKI_REMASTER_TITLE_X : CARD_MENU_EXCHANGE_TITLE_X;
+    element->attr.bits.y = lom_draw_cards_on() ? NIKI_REMASTER_TITLE_Y : CARD_MENU_EXCHANGE_TITLE_Y;
     element->size.bits.width_high = CARD_MENU_EXCHANGE_TITLE_WIDTH >> 8;
     element->size.bits.height = CARD_MENU_EXCHANGE_TITLE_HEIGHT;
     CARD_MENU_SET_ELEMENT_WIDTH_LOW(element, CARD_MENU_EXCHANGE_TITLE_WIDTH);
@@ -112,8 +131,8 @@ void niki_build_ui_elements(void)
     element = card_menu_alloc_element();
     element->draw = card_menu_draw_card_slot0_label;
     element->attr.bits.transition_step = 1;
-    element->attr.bits.x = CARD_MENU_EXCHANGE_CARD_SLOT0_LABEL_X;
-    element->attr.bits.y = CARD_MENU_EXCHANGE_CARD_LABEL_BROWSER_Y;
+    element->attr.bits.x = lom_draw_cards_on() ? NIKI_REMASTER_CARD_SLOT0_LABEL_X : CARD_MENU_EXCHANGE_CARD_SLOT0_LABEL_X;
+    element->attr.bits.y = lom_draw_cards_on() ? NIKI_REMASTER_CARD_LABEL_Y : CARD_MENU_EXCHANGE_CARD_LABEL_BROWSER_Y;
     element->size.bits.width_high = 0;
     element->size.bits.height = CARD_MENU_CARD_LABEL_HEIGHT;
     CARD_MENU_SET_ELEMENT_WIDTH_LOW(element, CARD_MENU_CARD_LABEL_WIDTH);
@@ -121,8 +140,8 @@ void niki_build_ui_elements(void)
     element = card_menu_alloc_element();
     element->draw = card_menu_draw_card_slot1_label;
     element->attr.bits.transition_step = 1;
-    element->attr.bits.x = CARD_MENU_EXCHANGE_CARD_SLOT1_LABEL_X;
-    element->attr.bits.y = CARD_MENU_EXCHANGE_CARD_LABEL_BROWSER_Y;
+    element->attr.bits.x = lom_draw_cards_on() ? NIKI_REMASTER_CARD_SLOT1_LABEL_X : CARD_MENU_EXCHANGE_CARD_SLOT1_LABEL_X;
+    element->attr.bits.y = lom_draw_cards_on() ? NIKI_REMASTER_CARD_LABEL_Y : CARD_MENU_EXCHANGE_CARD_LABEL_BROWSER_Y;
     element->size.bits.width_high = 0;
     element->size.bits.height = CARD_MENU_CARD_LABEL_HEIGHT;
     CARD_MENU_SET_ELEMENT_WIDTH_LOW(element, CARD_MENU_CARD_LABEL_WIDTH);
@@ -386,6 +405,8 @@ void niki_switch_card_slot(void)
  * @param x_offset Horizontal scroll offset (subtracted from every x).
  * @param y_offset Vertical scroll offset (subtracted from every row y).
  * @return Advanced primitive-buffer write cursor.
+ * @note In the port's Remaster layout the rows show the saves' details, with what this window would say about the
+ *       chosen one (niki_row_note), so it draws nothing.
  */
 void* niki_draw_selected_entry_details(OT_TYPE* ot, void* prim, s32 x_offset, s32 y_offset)
 {
@@ -396,7 +417,7 @@ void* niki_draw_selected_entry_details(OT_TYPE* ot, void* prim, s32 x_offset, s3
 
     result = prim;
 
-    if (g_card_menu_selection_status == 0)
+    if (g_card_menu_selection_status == 0 || lom_draw_cards_on())
     {
         return result;
     }
@@ -610,6 +631,96 @@ void* niki_draw_selected_entry_details(OT_TYPE* ot, void* prim, s32 x_offset, s3
 #include "../../common/card_menu/card_menu_alloc_element.inc.c"
 
 /**
+ * @brief What the details window would say about a row's save that the Remaster's row doesn't show: that it's the hero
+ *        playing now, that it has no items to bring, or that it's from another version.
+ * @param index The save's place in the list.
+ * @return The note, or NULL for a save that can be used, or a row that isn't the chosen one, whose file the trade hasn't
+ *         read.
+ */
+static u8* niki_row_note(s32 index)
+{
+    const SavedGameLayout* preview = &g_niki_entry_file.saved_game;
+
+    if (index != g_card_menu_selected_row || g_card_menu_selection_status == 0 || g_card_menu_selection_status == 3 ||
+        g_card_menu_selection_status == CARD_MENU_SELECTION_NEW_SAVE || g_card_menu_entry_scan_active != 0 || g_card_entry_state >= 0x10 ||
+        strncmp(g_lom_save_filename_prefix, g_card_entries[g_card_slot][index].name, 0xC) != 0)
+    {
+        return NULL;
+    }
+
+    if (g_save_compatibility_tag != SAVE_TAG_ANY && preview->compatibility_tag != g_save_compatibility_tag)
+    {
+        return CARD_MENU_TEXT_AT(g_niki_text_wrong_version, CARD_MENU_TEXT_WRONG_VERSION);
+    }
+
+    if (preview->identity.ids.game_id == g_saved_game_ctx->identity.ids.game_id)
+    {
+        return CARD_MENU_TEXT_AT(g_niki_text_same_hero_data, CARD_MENU_TEXT_SAME_HERO_DATA);
+    }
+
+    return preview->summary_slot_count == 0 ? CARD_MENU_TEXT_AT(g_niki_text_no_items, CARD_MENU_TEXT_NO_ITEMS) : NULL;
+}
+
+#define CARD_MENU_REMASTER_TEXT_TABLE (&g_card_menu_text_table)
+#define CARD_MENU_REMASTER_ROW_NOTE(index) niki_row_note(index)
+#include "../../common/card_menu/card_menu_remaster_rows.inc.c"
+
+/**
+ * @brief Draw an element's window: the field's menu frame, or in the port's Remaster layout only its clip area, with
+ *        the Remaster's window for the prompts (card_menu_draw_remaster_window).
+ * @param prim Primitive-buffer cursor.
+ * @param ot Ordering-table entry.
+ * @param x The window's left.
+ * @param y Its top.
+ * @param width Its width.
+ * @param height Its height.
+ * @param display_y Nonzero when drawing into the area at SCREEN_HEIGHT.
+ * @param modal Nonzero for the prompt.
+ * @return Advanced primitive-buffer cursor.
+ */
+static void* niki_draw_element_frame(void* prim, OT_TYPE* ot, s32 x, s32 y, s32 width, s32 height, s32 display_y, s32 modal)
+{
+    DRAWENV draw_env;
+
+    if (!lom_draw_cards_on() || g_card_menu_element_pool[CARD_MENU_ELEMENT_MAIN].draw != card_menu_draw_entry_list)
+    {
+        return field_draw_menu_frame(prim, ot, x, y, width, height, display_y, modal);
+    }
+
+    lom_graphics_default_drawing(&draw_env, x + NIKI_FRAME_CLIP_INSET, y + (display_y != 0 ? SCREEN_HEIGHT : VRAM_BACK_DRAW_Y) + NIKI_FRAME_CLIP_INSET,
+                                 width - NIKI_FRAME_CLIP_INSET * 2, height - NIKI_FRAME_CLIP_INSET * 2);
+    lom_gpu_init_drawing_packet(prim, &draw_env);
+    lom_gpu_link(ot, prim);
+    prim = (DR_ENV*)prim + 1;
+    return modal ? card_menu_draw_remaster_window(prim, ot, x, y, width, height) : prim;
+}
+
+/**
+ * @brief In the port's Remaster layout, draw the Remaster's save screen background behind the browser's windows, over
+ *        the room (lom_draw_cards_background).
+ * @param prim Primitive-buffer cursor.
+ * @param ot Ordering-table entry.
+ * @return Advanced primitive-buffer cursor.
+ */
+static void* niki_draw_remaster_background(void* prim, OT_TYPE* ot)
+{
+    SPRT* sprite = prim;
+
+    if (!lom_draw_cards_on())
+    {
+        return prim;
+    }
+
+    SET_BGR0_PACKED(sprite, GPU_TINT_NEUTRAL);
+    lom_gpu_init_sprite(sprite);
+    lom_gpu_set_xy0(sprite, 0, 0);
+    lom_gpu_set_wh(sprite, SCREEN_WIDTH, VRAM_DRAW_HEIGHT);
+    lom_gpu_link(ot, sprite);
+    lom_draw_cards_background((u8*)sprite + __builtin_offsetof(P_TAG, r0), sizeof(SPRT), 1);
+    return sprite + 1;
+}
+
+/**
  * @brief Animate element windows and append their content and borders to the frame.
  * @param frame_arg Draw context supplying the clip variant and primitive cursor.
  */
@@ -647,7 +758,7 @@ void card_menu_update_and_draw_elements(FieldRenderHalf* frame_arg)
             entry_count = g_card_entry_state;
 
             if ((entry_count < CARD_MENU_ENTRY_COUNT_LIMIT) && (element->draw == card_menu_draw_entry_list) &&
-                (g_card_menu_element_pool[CARD_MENU_ELEMENT_MAIN].attr.bits.state == CARD_MENU_ELEMENT_OPEN))
+                (g_card_menu_element_pool[CARD_MENU_ELEMENT_MAIN].attr.bits.state == CARD_MENU_ELEMENT_OPEN) && !lom_draw_cards_on())
             {
                 if (entry_count * CARD_MENU_ENTRY_ROW_HEIGHT > g_card_menu_scroll_y + CARD_MENU_LIST_HEIGHT)
                 {
@@ -675,7 +786,7 @@ void card_menu_update_and_draw_elements(FieldRenderHalf* frame_arg)
                 prim = element->draw(frame->ordering_table, prim, (card_menu_element_width(element) - inset_width) / 2,
                                      (element->size.bits.height - inset_height) / 2);
                 opening_x = element->attr.bits.x;
-                prim = field_draw_menu_frame(prim, frame->ordering_table, opening_x + (card_menu_element_width(element) - inset_width) / 2,
+                prim = niki_draw_element_frame(prim, frame->ordering_table, opening_x + (card_menu_element_width(element) - inset_width) / 2,
                                              element->attr.bits.y + (element->size.bits.height - inset_height) / 2, inset_width, inset_height,
                                              frame_arg->display_rect.y, element_index == CARD_MENU_ELEMENT_MODAL);
                 element->attr.bits.transition_step++;
@@ -690,7 +801,7 @@ void card_menu_update_and_draw_elements(FieldRenderHalf* frame_arg)
 
             case CARD_MENU_ELEMENT_OPEN:
                 prim = element->draw(frame->ordering_table, prim, 0, 0);
-                prim = field_draw_menu_frame(prim, frame->ordering_table, element->attr.bits.x, element->attr.bits.y, card_menu_element_width(element),
+                prim = niki_draw_element_frame(prim, frame->ordering_table, element->attr.bits.x, element->attr.bits.y, card_menu_element_width(element),
                                              element->size.bits.height, frame_arg->display_rect.y, element_index == CARD_MENU_ELEMENT_MODAL);
                 if (element->attr.bits.transition_step != 0)
                 {
@@ -706,7 +817,7 @@ void card_menu_update_and_draw_elements(FieldRenderHalf* frame_arg)
                 prim = element->draw(frame->ordering_table, prim, (card_menu_element_width(element) - inset_width) / 2,
                                      (element->size.bits.height - inset_height) / 2);
                 closing_x = element->attr.bits.x;
-                prim = field_draw_menu_frame(prim, frame->ordering_table, closing_x + (card_menu_element_width(element) - inset_width) / 2,
+                prim = niki_draw_element_frame(prim, frame->ordering_table, closing_x + (card_menu_element_width(element) - inset_width) / 2,
                                              element->attr.bits.y + (element->size.bits.height - inset_height) / 2, inset_width, inset_height,
                                              frame_arg->display_rect.y, element_index == CARD_MENU_ELEMENT_MODAL);
                 element->attr.bits.transition_step--;
@@ -731,6 +842,12 @@ void card_menu_update_and_draw_elements(FieldRenderHalf* frame_arg)
                 break;
             }
         }
+    }
+
+    if (g_card_menu_element_pool[CARD_MENU_ELEMENT_MAIN].draw == card_menu_draw_entry_list)
+    {
+        prim = card_menu_draw_remaster_rows(prim, frame->ordering_table);
+        prim = niki_draw_remaster_background(prim, frame->ordering_table);
     }
 
     frame_arg->primitive_cursor = prim;
@@ -1201,5 +1318,11 @@ s32 niki_update_frame(FieldRenderHalf* frame)
     frame->display_rect.y = frame->draw_env.clip.y >= 240;
     s32 result = niki_update_frame_unchecked(frame);
     frame->display_rect.y = display_y;
+
+    if (result != 0)
+    {
+        lom_draw_cards_end();
+    }
+
     return result;
 }

@@ -7,6 +7,7 @@
 #include "common/gpu_packet.h"
 #include "internal/shop_render.h"
 #include "overlays/field/field_text.h"
+#include "common/hd_text.h"
 
 extern u8* lom_native_shop_draw_menu_frame(u8* prim, OT_TYPE* ot, s32 x, s32 y, s32 width, s32 height, s32 display_y, s32 bright);
 extern u8* lom_native_shop_draw_menu_scroll_arrow(u8* prim, OT_TYPE* ot, s32 x, s32 y, s32 up);

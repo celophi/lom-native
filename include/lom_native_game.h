@@ -39,6 +39,14 @@ extern "C"
      *         lom_native_game_stop unwinds it first; NULL when none does. */
     void lom_native_game_set_guard(void (*abort)(int status));
 
+    /**
+     * @brief Whether this game confirms with Circle and cancels with Cross, as
+     *        the Japanese one does, so the port's own menus can do the same.
+     * @return Nonzero for the Japanese game, 0 for the North American one,
+     *         which confirms with Cross.
+     */
+    int lom_native_game_circle_confirms(void);
+
 #ifdef __cplusplus
 }
 #endif

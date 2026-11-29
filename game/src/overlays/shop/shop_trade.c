@@ -1,6 +1,7 @@
 #include "internal/shop_trade.h"
 #include "main/audio/akao.h"
 #include "overlays/field/field_text.h"
+#include "common/hd_text.h"
 
 #define SHOP_PROMPT_X 64
 #define SHOP_PROMPT_Y 112

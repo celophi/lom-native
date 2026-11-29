@@ -185,6 +185,8 @@
   "mod_in_game_toggle": "Mientras está activo, también puedes desactivarlo y activarlo en el menú del juego (F1), en Mods.",
   "mod_row_clash": "(no puede estar activo con otro mod)",
   "mod_row_unmet": "(no funcionará)",
+  "mod_row_off_in_game": "(desactivado en el menú del juego)",
+  "mod_off_in_game": "Está desactivado en el menú del juego (F1), en Mods, así que por ahora no hace nada. Vuelve a activarlo allí.",
   "mod_clashes": "No puede estar activo junto con %1. Desactiva uno de los dos; Jugar espera hasta que lo hagas.",
   "mod_unmet": "No funcionará: %1.",
   "mod_warning": "Nota: %1.",

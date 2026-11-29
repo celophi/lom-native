@@ -7,6 +7,7 @@
 #include "overlays/addhero/addhero.h"
 #include "main/field_runtime.h"
 #include "lom_native_overlay_entry.h"
+#include "lom_native_draw.h"
 #include <kernel.h>
 #include <stddef.h>
 #include <string.h>
@@ -22,6 +23,7 @@ void niki_addhero_init(void* work, s32 mode)
 
     if (overlay == 20)
     {
+        lom_draw_cards_end();
         lom_native_addhero_init(work, mode);
         return;
     }

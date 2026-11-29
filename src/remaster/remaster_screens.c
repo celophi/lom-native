@@ -1,11 +1,13 @@
 #include "lom_native_remaster.h"
 #include "remaster_internal.h"
+#include "remaster_text.h"
 #include "lom_native_widescreen.h"
 #include "lom_native_draw.h"
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define WSEL_FILE "map_select.psb.m"
@@ -84,6 +86,88 @@ static int wsel_art_ready(int picture)
 static int scale(int value, int from, int to)
 {
     return (value * to + from / 2) / from;
+}
+
+#define WORD_BYTES 128
+
+typedef struct
+{
+    int count;
+    void (*key)(int which, char* key, size_t room);
+    char (*texts)[WORD_BYTES];
+    int language;
+} RemasterWords;
+
+/**
+ * @brief Read a screen's words from one of the Remaster's text files, where its graphic_str table keeps the words its
+ *        screens draw.
+ * @param psb The file.
+ * @param words The screen's words, set to what the file has for each key.
+ */
+static void read_words(const LomPsb* psb, RemasterWords* words)
+{
+    size_t group;
+    memset(words->texts, 0, sizeof(words->texts[0]) * (size_t)words->count);
+
+    if (lom_psb_member(psb, psb->root, "graphic_str", &group) != 0)
+    {
+        return;
+    }
+
+    for (int i = 0; i < words->count; ++i)
+    {
+        char key[64];
+        size_t value;
+        const char* text;
+
+        words->key(i, key, sizeof(key));
+
+        if (lom_psb_member(psb, group, key, &value) == 0 && (text = lom_psb_string(psb, value)) != NULL)
+        {
+            snprintf(words->texts[i], sizeof(words->texts[i]), "%s", text);
+        }
+    }
+}
+
+/**
+ * @brief One of a screen's words in the language of the Remaster's names (lom_remaster_names_language), from its text
+ *        file for it, read once per language: the one in use when the Remaster's text is, otherwise opened for them.
+ * @param words The screen's words.
+ * @param which Which.
+ * @return The words in UTF-8, or NULL when the Remaster hasn't them.
+ */
+static const char* remaster_word(RemasterWords* words, int which)
+{
+    const int language = lom_remaster_names_language();
+
+    if (language != words->language)
+    {
+        words->language = language;
+        memset(words->texts, 0, sizeof(words->texts[0]) * (size_t)words->count);
+
+        if (remaster_text_active() && remaster_text_language == language)
+        {
+            read_words(&remaster_text_psb, words);
+        }
+        else if (language > LOM_REMASTER_TEXT_PS1 && language < REMASTER_TEXT_LANGUAGES)
+        {
+            char path[PATH_SIZE];
+            size_t size = 0;
+            LomPsb psb;
+            snprintf(path, sizeof(path), "%s/text/%s.psb.m", lom_native_remaster_root(), remaster_text_languages[language]);
+            unsigned char* data = lom_remaster_load(path, &size);
+
+            if (data && lom_psb_open(&psb, data, size) == 0)
+            {
+                read_words(&psb, words);
+                lom_psb_close(&psb);
+            }
+
+            free(data);
+        }
+    }
+
+    return which >= 0 && which < words->count && words->texts[which][0] ? words->texts[which] : NULL;
 }
 
 /**
@@ -330,12 +414,7 @@ static const char* const s_day_name_files[LOM_REMASTER_TEXT_COUNT] = {"hiduke_en
                                                                       "hiduke",    "hiduke_kr", "hiduke_cn", "hiduke_cn"};
 static const char* const s_land_name_folders[LOM_REMASTER_TEXT_COUNT] = {"US", "US", "DE", "FR", "ES", "JP", "KR", "CN", "TW"};
 
-/**
- * @brief The language the world map's names are in: the text the scenes use,
- *        or the disc's own.
- * @return A LOM_REMASTER_TEXT_* other than LOM_REMASTER_TEXT_PS1.
- */
-static int names_language(void)
+int lom_remaster_names_language(void)
 {
     const int text = lom_native_remaster_text_in_use();
 
@@ -443,7 +522,7 @@ void lom_remaster_wmap_status(void* code, int part)
 
     if (part == LOM_REMASTER_WMAP_DAY_NAME)
     {
-        if (lom_remaster_day_name_part(names_language(), u, v, rect, &art) == 0)
+        if (lom_remaster_day_name_part(lom_remaster_names_language(), u, v, rect, &art) == 0)
         {
             const int placement = lom_remaster_picture_place(art.file, NULL, art.area, art.xy, -1, -1);
 
@@ -545,7 +624,7 @@ void lom_remaster_wmap_label(void* code, int selection, int tpage)
     int w = 0, h = 0;
     read_sprite(words, rect, &u, &v);
 
-    if (lom_remaster_land_name_file(names_language(), selection, (int)((words[2] >> 22) & 0x1FF), file, sizeof(file)) != 0 ||
+    if (lom_remaster_land_name_file(lom_remaster_names_language(), selection, (int)((words[2] >> 22) & 0x1FF), file, sizeof(file)) != 0 ||
         !lom_remaster_picture_ready(file, NULL, &w, &h))
     {
         return;
@@ -790,7 +869,7 @@ int lom_remaster_title_parts(int language, const int rect[4], int margin, LomRem
 static int title_art_ready(void)
 {
     return enabled(LOM_REMASTER_SWITCH_TITLE) && lom_remaster_picture_ready(TITLE_FILE, TITLE_BACKGROUND, NULL, NULL) &&
-           lom_remaster_picture_ready(TITLE_FILE, title_logo(names_language()), NULL, NULL);
+           lom_remaster_picture_ready(TITLE_FILE, title_logo(lom_remaster_names_language()), NULL, NULL);
 }
 
 void lom_remaster_title_backdrop(void* code, int stride, int count)
@@ -807,7 +886,8 @@ void lom_remaster_title_backdrop(void* code, int stride, int count)
         const int x3 = (int16_t)(words[7] & 0xFFFF), y3 = (int16_t)(words[7] >> 16);
         const int rect[4] = {x0, y0, x3 - x0, y3 - y0};
         LomRemasterPart parts[TITLE_LAYERS];
-        const int placement = place_parts(parts, lom_remaster_title_parts(names_language(), rect, lom_native_widescreen_margin(), parts, TITLE_LAYERS));
+        const int placement =
+            place_parts(parts, lom_remaster_title_parts(lom_remaster_names_language(), rect, lom_native_widescreen_margin(), parts, TITLE_LAYERS));
 
         if (placement >= 0)
         {
@@ -849,8 +929,8 @@ static int title_picture_size(const char* label, int* w, int* h)
  *       the left of the PS1's and on their middle, dimmed when not chosen as
  *       the PS1 dims them; the cursor's four frames over the PS1's; and the
  *       copyright line on the middle of the PS1's. Its words are the ones it
- *       draws for its Asian languages, in English; elsewhere it writes the
- *       same in its font. The Japanese disc's words stay its own.
+ *       draws for its Asian languages, in English, as both discs' are;
+ *       elsewhere it writes the same in its font.
  */
 void lom_remaster_title_menu(void* code, int part, int index, int selected)
 {
@@ -884,9 +964,6 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
         break;
 
     case LOM_TITLE_MENU_ITEM:
-#if defined(VERSION_JP)
-        return;
-#else
         if (index < 0 || index >= (int)(sizeof(items) / sizeof(items[0])))
         {
             return;
@@ -902,7 +979,6 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
         x = x0 + TITLE_ITEM_LEFT;
         y = y0 + TITLE_ITEM_MIDDLE - h / 2;
         break;
-#endif
 
     case LOM_TITLE_MENU_CURSOR:
         label = TITLE_CURSOR;
@@ -959,6 +1035,9 @@ void lom_remaster_title_menu(void* code, int part, int index, int selected)
 #define GNAME_GLYPH_FIRST_TAB 26
 #define GNAME_GLYPH_LAST_TAB 29
 #define GNAME_GLYPH_FIRST_ORNAMENT 36
+#define GNAME_GLYPH_SCROLL_UP 34
+#define GNAME_GLYPH_SCROLL_DOWN 35
+#define GNAME_SCROLL_HAND "downwardhand"
 #define GNAME_GLYPH_LAST_ORNAMENT 38
 #define GNAME_ARROW_U 9
 #define GNAME_ARROW_V 4
@@ -1050,7 +1129,7 @@ int lom_remaster_gname_cursor_at(int position, int* x, int* y)
  */
 static int gname_art_ready(void)
 {
-    if (!lom_remaster_picture_ready(GNAME_FILE, gname_background(names_language()), NULL, NULL))
+    if (!lom_remaster_picture_ready(GNAME_FILE, gname_background(lom_remaster_names_language()), NULL, NULL))
     {
         return 0;
     }
@@ -1092,7 +1171,7 @@ void lom_remaster_gname_background(void* code, int stride, int count)
     const int whole[4] = {s_title_ps1[0], s_title_ps1[1], s_title_ps1[2], s_title_ps1[3]};
     LomRemasterPart part;
     const int placement =
-        art_part(GNAME_FILE, gname_background(names_language()), s_title_ps1, s_title_hd, 1, 0, 0, whole, lom_native_widescreen_margin(), &part)
+        art_part(GNAME_FILE, gname_background(lom_remaster_names_language()), s_title_ps1, s_title_hd, 1, 0, 0, whole, lom_native_widescreen_margin(), &part)
             ? place_parts(&part, 1)
             : -1;
 
@@ -1167,6 +1246,16 @@ void lom_remaster_gname_glyph(void* code, int sprites, int stride, int glyph)
     const int rect[4] = {(int16_t)(words[1] & 0xFFFF), (int16_t)(words[1] >> 16), (int)(words[3] & 0xFFFF), (int)(words[3] >> 16)};
     LomRemasterPart part;
 
+    if ((glyph == GNAME_GLYPH_SCROLL_UP || glyph == GNAME_GLYPH_SCROLL_DOWN) && lom_remaster_picture_ready(GNAME_FILE, GNAME_SCROLL_HAND, NULL, NULL))
+    {
+        const int x0 = rect[0], y0 = rect[1], x1 = rect[0] + rect[2], y1 = rect[1] + rect[3];
+        const int down[8] = {x0, y0, x1, y0, x0, y1, x1, y1};
+        const int up[8] = {x0, y1, x1, y1, x0, y0, x1, y0};
+        lom_remaster_picture_command(words, SPRITE_WORDS,
+                                     lom_remaster_picture_place(GNAME_FILE, GNAME_SCROLL_HAND, NULL, glyph == GNAME_GLYPH_SCROLL_DOWN ? down : up, -1, -1));
+        return;
+    }
+
     if (lom_remaster_gname_part(glyph, rect, &part))
     {
         lom_remaster_picture_command(words, SPRITE_WORDS, lom_remaster_picture_place(part.file, part.label, NULL, part.xy, -1, -1));
@@ -1184,4 +1273,892 @@ void lom_remaster_gname_cursor(int position, int* x, int* y)
     {
         lom_remaster_gname_cursor_at(position, x, y);
     }
+}
+
+#define HERO_FILE "hero_select.psb.m"
+#define HERO_WINDOW "weaponselect_window"
+#define HERO_BANNER "guidance_window"
+#define HERO_ARROW_UP "arrowu"
+#define HERO_ARROW_DOWN "arrowd"
+#define HERO_PANEL 160
+#define HERO_LIST_W 144
+#define HERO_LIST_H 128
+#define HERO_BANNER_X (-20)
+#define HERO_BANNER_Y (-2)
+#define HERO_CAPTION_CENTRE 160
+#define HERO_CAPTION_BASELINE 30
+#define HERO_CAPTION_FILL 0xFFFFFF
+#define HERO_CAPTION_SHADOW 0x402818
+#define HERO_CAPTION_JAPANESE_FILL 0x684830
+#define HERO_CAPTION_JAPANESE_SHADOW 0xE0A858
+#define HERO_LIGHT_STRENGTH 0xFFFFFF
+#define HERO_NAMES_V 32
+#define HERO_NAME_ROW 16
+#define HERO_NAME_LEFT 11
+#define HERO_NAME_BASELINE 13
+#define HERO_NAME_FILL 0xF8F8F8
+#define HERO_NAME_SHADOW 0x202020
+#define HERO_WEAPONS 11
+#define HERO_UP_W 7
+#define HERO_UP_H 10
+#define HERO_DOWN_W 9
+#define HERO_DOWN_H 8
+
+enum
+{
+    HERO_TEXT_HEROES,
+    HERO_TEXT_WEAPONS,
+    HERO_TEXT_FIRST_WEAPON,
+    HERO_TEXT_COUNT = HERO_TEXT_FIRST_WEAPON + HERO_WEAPONS
+};
+
+static const int s_hero_wall_ps1[4] = {0, 0, 2 * HERO_PANEL + 320, 224};
+static const char* const s_hero_wall_halves[2] = {"bg@0,0,1440,1080", "bg@1440,0,1440,1080"};
+static const int s_hero_half_ps1[2][4] = {{0, 0, 320, 224}, {320, 0, 320, 224}};
+static const int s_hero_half_hd[4] = {0, 36, 1440, 1008};
+static const char* const s_hero_lights[2] = {"light_man@0,0,2880,1080/2", "light_woman@0,0,2880,1080/2"};
+static const int s_hero_light_hd[4] = {0, 18, 1440, 504};
+static const char* const s_hero_pictures[] = {
+    "bg@0,0,1440,1080", "bg@1440,0,1440,1080", "light_man@0,0,2880,1080/2", "light_woman@0,0,2880,1080/2", HERO_WINDOW, HERO_BANNER,
+    HERO_ARROW_UP,      HERO_ARROW_DOWN};
+
+static char s_hero_texts[HERO_TEXT_COUNT][WORD_BYTES];
+
+/**
+ * @brief Load the Remaster's hero picker art.
+ * @return Nonzero when its switch is on and every picture can be drawn, so
+ *         the picker is never half the PS1's and half the Remaster's.
+ */
+static int hero_art_ready(void)
+{
+    if (!enabled(LOM_REMASTER_SWITCH_HERO_SELECT))
+    {
+        return 0;
+    }
+
+    for (size_t i = 0; i < sizeof(s_hero_pictures) / sizeof(s_hero_pictures[0]); ++i)
+    {
+        if (!lom_remaster_picture_ready(HERO_FILE, s_hero_pictures[i], NULL, NULL))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/**
+ * @brief The key of one of the hero picker's words in the Remaster's text files: its two captions, then the weapons'
+ *        names.
+ * @param which HERO_TEXT_*.
+ * @param key Where it goes.
+ * @param room Bytes at @p key.
+ */
+static void hero_key(int which, char* key, size_t room)
+{
+    if (which == HERO_TEXT_HEROES)
+    {
+        snprintf(key, room, "font00.png_NewGame_Character_Select");
+    }
+    else if (which == HERO_TEXT_WEAPONS)
+    {
+        snprintf(key, room, "font00.png_NewGame_Equipment_Select");
+    }
+    else
+    {
+        snprintf(key, room, "font00.png_NewGame_Weapon_Select_%03d", which - HERO_TEXT_FIRST_WEAPON + 1);
+    }
+}
+
+static RemasterWords s_hero_words = {HERO_TEXT_COUNT, hero_key, s_hero_texts, -1};
+
+/**
+ * @brief One of the hero picker's words in the language of the Remaster's
+ *        names (lom_remaster_names_language), from its text file for it.
+ * @param which HERO_TEXT_*.
+ * @return The words in UTF-8, or NULL when the Remaster hasn't them.
+ */
+static const char* hero_text(int which)
+{
+    return remaster_word(&s_hero_words, which);
+}
+
+/**
+ * @brief Whether one of the hero picker's parts belongs to a hero's weapons.
+ * @param entry LOM_HERO_SELECT_*.
+ * @return 1 for the first hero's, -1 for the second's, 0 for neither.
+ */
+static int hero_list(int entry)
+{
+    if ((entry >= LOM_HERO_SELECT_HERO0_ICONS && entry <= LOM_HERO_SELECT_HERO0_UP_R) || entry == LOM_HERO_SELECT_HERO0_LIST_FRAME)
+    {
+        return 1;
+    }
+
+    if ((entry >= LOM_HERO_SELECT_HERO1_ICONS && entry <= LOM_HERO_SELECT_HERO1_UP_R) || entry == LOM_HERO_SELECT_HERO1_LIST_FRAME)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+int lom_remaster_hero_select_shift(int entry, int slide, int margin)
+{
+    if (margin <= 0)
+    {
+        return slide;
+    }
+
+    const int side = hero_list(entry);
+    const int toward = side * slide < 0 ? 0 : side * slide > HERO_PANEL ? HERO_PANEL : side * slide;
+    return slide * (HERO_PANEL - margin) / HERO_PANEL - side * margin * (HERO_PANEL - toward) / HERO_PANEL;
+}
+
+int lom_remaster_hero_select_wide(void)
+{
+    return hero_art_ready();
+}
+
+int lom_remaster_hero_select_slide(int entry, int slide)
+{
+    return lom_remaster_hero_select_shift(entry, slide, lom_native_widescreen_margin());
+}
+
+/**
+ * @brief One of the Remaster's hero picker pictures' size on the PS1's
+ *        screen, as it's drawn at 4.5 times.
+ * @param label The picture.
+ * @param w Set to its width.
+ * @param h Set to its height.
+ * @return Nonzero when it can be drawn.
+ */
+static int hero_picture_size(const char* label, int* w, int* h)
+{
+    int hd_w = 0, hd_h = 0;
+
+    if (!lom_remaster_picture_ready(HERO_FILE, label, &hd_w, &hd_h))
+    {
+        return 0;
+    }
+
+    *w = (hd_w * 2 + 4) / 9;
+    *h = (hd_h * 2 + 4) / 9;
+    return *w > 0 && *h > 0;
+}
+
+/**
+ * @brief Place one of the Remaster's hero picker pictures over a rectangle,
+ *        drawn over what's there.
+ * @param label The picture.
+ * @param area The part of it, or NULL for all of it.
+ * @param x The rectangle's left.
+ * @param y Its top.
+ * @param w Its width.
+ * @param h Its height.
+ * @return The placement, or -1.
+ */
+static int hero_place(const char* label, const int area[4], int x, int y, int w, int h)
+{
+    const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
+    const int placement = lom_remaster_picture_place(HERO_FILE, label, area, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, -1, 0);
+    }
+
+    return placement;
+}
+
+/**
+ * @brief Place a line of the hero picker's words, drawn over what's there.
+ * @param line The line, from lom_remaster_line.
+ * @param x Its left.
+ * @param top Its top.
+ * @param clip_top Where it's cut off above.
+ * @param clip_bottom And below.
+ * @param after A placement it's drawn after, or -1.
+ * @return The placement, or -1 when none of it shows or it can't be drawn.
+ */
+static int hero_place_line(const LomRemasterLine* line, int x, int top, int clip_top, int clip_bottom, int after)
+{
+    const int y0 = top > clip_top ? top : clip_top;
+    const int y1 = top + line->h < clip_bottom ? top + line->h : clip_bottom;
+
+    if (y0 >= y1)
+    {
+        return -1;
+    }
+
+    const int v0 = scale(y0 - top, line->h, line->hd_h), v1 = scale(y1 - top, line->h, line->hd_h);
+    const int area[4] = {0, v0, line->hd_w, v1 - v0};
+    const int xy[8] = {x, y0, x + line->w, y0, x, y1, x + line->w, y1};
+    const int placement = lom_remaster_picture_place(line->file, line->label, area, xy, -1, after);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, -1, 0);
+    }
+
+    return placement;
+}
+
+/**
+ * @brief Draw a hero's weapons' names in the Remaster's lettering over the
+ *        sprite the game built for the PS1's, one line a row, as far as each
+ *        shows in the list.
+ * @param words The sprite's words from its code word.
+ * @return Nonzero when they're drawn; 0 leaves the PS1's.
+ */
+static int hero_names(uint32_t* words)
+{
+    LomRemasterLine lines[HERO_WEAPONS];
+    const int language = lom_remaster_names_language();
+
+    for (int i = 0; i < HERO_WEAPONS; ++i)
+    {
+        if (lom_remaster_line(language, hero_text(HERO_TEXT_FIRST_WEAPON + i), HERO_NAME_FILL, HERO_NAME_SHADOW, &lines[i]) != 0)
+        {
+            return 0;
+        }
+    }
+
+    const int x = (int16_t)(words[1] & 0xFFFF), y = (int16_t)(words[1] >> 16), h = (int)(words[3] >> 16);
+    const int scroll = (int)((words[2] >> 8) & 0xFF) - HERO_NAMES_V;
+    int first = -1, last = -1;
+
+    for (int i = 0; i < HERO_WEAPONS; ++i)
+    {
+        const int top = y + i * HERO_NAME_ROW - scroll + HERO_NAME_BASELINE - lines[i].ascent;
+        const int placed = hero_place_line(&lines[i], x + HERO_NAME_LEFT, top, y, y + h, last);
+
+        if (placed >= 0)
+        {
+            last = placed;
+            first = first < 0 ? placed : first;
+        }
+    }
+
+    lom_remaster_picture_command(words, SPRITE_WORDS, first);
+    return 1;
+}
+
+/**
+ * @brief Draw the hero picker's caption in the Remaster's lettering, on the
+ *        middle of its banner, over the first of the sprites the game built
+ *        for the PS1's: in white with a dark edge, or for Japanese in the
+ *        brown of the Remaster's own Japanese captions.
+ * @param words The sprite's words from its code word.
+ * @param first Nonzero for the caption's first sprite.
+ * @return Nonzero when it's drawn; 0 leaves the PS1's.
+ */
+static int hero_caption(uint32_t* words, int first)
+{
+    LomRemasterLine line;
+    const int weapons = ((words[2] >> 8) & 0xFF) != 0;
+    const int language = lom_remaster_names_language();
+    const int japanese = language == LOM_REMASTER_TEXT_JAPANESE;
+
+    if (lom_remaster_line(language, hero_text(weapons ? HERO_TEXT_WEAPONS : HERO_TEXT_HEROES), japanese ? HERO_CAPTION_JAPANESE_FILL : HERO_CAPTION_FILL,
+                          japanese ? HERO_CAPTION_JAPANESE_SHADOW : HERO_CAPTION_SHADOW, &line) != 0)
+    {
+        return 0;
+    }
+
+    const int top = HERO_CAPTION_BASELINE - line.ascent;
+    lom_remaster_picture_command(words, SPRITE_WORDS, first ? hero_place_line(&line, HERO_CAPTION_CENTRE - line.w / 2, top, top, top + line.h, -1) : -1);
+    return 1;
+}
+
+/**
+ * @brief Place the Remaster's light on a hero over the whole wall, taken off
+ *        what's drawn as the PS1's darkening is (the texture page's blending),
+ *        at the strength that takes off what the PS1's does.
+ * @param hero 0 for the first hero, 1 for the second.
+ * @param left The wall's left on the screen.
+ * @param top Its top.
+ * @return The placement, or -1.
+ */
+static int hero_light(int hero, int left, int top)
+{
+    const int xy[8] = {left, top, left + s_hero_wall_ps1[2], top, left, top + s_hero_wall_ps1[3], left + s_hero_wall_ps1[2], top + s_hero_wall_ps1[3]};
+    const int placement = lom_remaster_picture_place(HERO_FILE, s_hero_lights[hero], s_hero_light_hd, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, HERO_LIGHT_STRENGTH, 1);
+    }
+
+    return placement;
+}
+
+/**
+ * @brief Place one of the Remaster's arrows on the middle of the PS1's, added
+ *        onto what's under it as the Remaster draws them, which is how the
+ *        PS1's arrow sprites are set to blend (the texture page's blending).
+ * @param label The arrow.
+ * @param x The PS1 arrow's left.
+ * @param y Its top.
+ * @param w Its width.
+ * @param h Its height.
+ * @return The placement, or -1.
+ */
+static int hero_arrow(const char* label, int x, int y, int w, int h)
+{
+    int aw = 0, ah = 0;
+
+    if (!hero_picture_size(label, &aw, &ah))
+    {
+        return -1;
+    }
+
+    const int x0 = x + (w - aw) / 2, y0 = y + (h - ah) / 2;
+    const int xy[8] = {x0, y0, x0 + aw, y0, x0, y0 + ah, x0 + aw, y0 + ah};
+    const int placement = lom_remaster_picture_place(HERO_FILE, label, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, -1, 1);
+    }
+
+    return placement;
+}
+
+/**
+ * @note The Remaster's wall is the PS1's whole sliding wall at 4.5 times, with
+ *       both heroes painted in its doors, so the PS1's two portraits draw
+ *       nothing. It's too wide for one picture, so it's drawn in two halves.
+ *       Its light on the chosen hero is how much to darken each part of the
+ *       wall, as the PS1's darkening is, so it's taken off the wall the same
+ *       way, over the whole wall where the PS1's covers three quarters of it,
+ *       and at half its size, which its soft shading doesn't show. Its banner is
+ *       longer than the PS1's, with its parchment on the PS1's; the captions
+ *       and the weapons' names are its words in its lettering, in the language
+ *       of its names. The weapon list's window and arrows are its own, over
+ *       the PS1's, the arrows added onto the window as the Remaster's are. The heroes, their shadows, the weapon icons and the cursor
+ *       stay the PS1's.
+ */
+void lom_remaster_hero_select_strip(void* code, int entry, int x, int y)
+{
+    if (!code || !hero_art_ready())
+    {
+        return;
+    }
+
+    uint32_t* words = code;
+    const int rect[4] = {(int16_t)(words[1] & 0xFFFF), (int16_t)(words[1] >> 16), (int)(words[3] & 0xFFFF), (int)(words[3] >> 16)};
+    const int first = rect[0] == x;
+    int w = 0, h = 0;
+
+    switch (entry)
+    {
+    case LOM_HERO_SELECT_BACKGROUND:
+    {
+        LomRemasterPart parts[2];
+        int count = 0;
+
+        for (int half = 0; half < 2; ++half)
+        {
+            count += art_part(HERO_FILE, s_hero_wall_halves[half], s_hero_half_ps1[half], s_hero_half_hd, 0, x, y, rect, 0, &parts[count]);
+        }
+
+        lom_remaster_picture_command(words, SPRITE_WORDS, place_parts(parts, count));
+        return;
+    }
+
+    case LOM_HERO_SELECT_HERO0_PORTRAIT:
+    case LOM_HERO_SELECT_HERO1_PORTRAIT:
+        lom_remaster_picture_command(words, SPRITE_WORDS, -1);
+        return;
+
+    case LOM_HERO_SELECT_HERO0_SELECTED:
+    case LOM_HERO_SELECT_HERO1_SELECTED:
+    {
+        const int hero = entry == LOM_HERO_SELECT_HERO1_SELECTED;
+        const int left = hero ? x - HERO_PANEL : x;
+        lom_remaster_picture_command(words, SPRITE_WORDS, first ? hero_light(hero, left, y) : -1);
+        return;
+    }
+
+    case LOM_HERO_SELECT_HERO0_LIST_FRAME:
+    case LOM_HERO_SELECT_HERO1_LIST_FRAME:
+        lom_remaster_picture_command(words, SPRITE_WORDS, first ? hero_place(HERO_WINDOW, NULL, x, y, HERO_LIST_W, HERO_LIST_H) : -1);
+        return;
+
+    case LOM_HERO_SELECT_HERO0_UP_L:
+    case LOM_HERO_SELECT_HERO0_UP_R:
+    case LOM_HERO_SELECT_HERO1_UP_L:
+    case LOM_HERO_SELECT_HERO1_UP_R:
+        lom_remaster_picture_command(words, SPRITE_WORDS, hero_arrow(HERO_ARROW_UP, rect[0], rect[1], HERO_UP_W, HERO_UP_H));
+        return;
+
+    case LOM_HERO_SELECT_HERO0_DOWN_L:
+    case LOM_HERO_SELECT_HERO0_DOWN_R:
+    case LOM_HERO_SELECT_HERO1_DOWN_L:
+    case LOM_HERO_SELECT_HERO1_DOWN_R:
+        lom_remaster_picture_command(words, SPRITE_WORDS, hero_arrow(HERO_ARROW_DOWN, rect[0], rect[1], HERO_DOWN_W, HERO_DOWN_H));
+        return;
+
+    case LOM_HERO_SELECT_BANNER:
+        lom_remaster_picture_command(words, SPRITE_WORDS,
+                                     first && hero_picture_size(HERO_BANNER, &w, &h) ? hero_place(HERO_BANNER, NULL, HERO_BANNER_X, HERO_BANNER_Y, w, h) : -1);
+        return;
+
+    case LOM_HERO_SELECT_CAPTION:
+        hero_caption(words, first);
+        return;
+
+    case LOM_HERO_SELECT_HERO0_NAMES:
+    case LOM_HERO_SELECT_HERO1_NAMES:
+        hero_names(words);
+        return;
+
+    default:
+        return;
+    }
+}
+
+#define WINDOW_FILE "message_window.psb.m"
+#define WINDOW_PANEL "wide_3line"
+#define WINDOW_PROMPT "forwardpage_on"
+#define WINDOW_SLICE_HD 45
+#define WINDOW_SLICE 10
+#define WINDOW_ROWS 3
+#define WINDOW_PROMPT_H 8
+#define WINDOW_EDGES 16
+#define WINDOW_LINE 16
+#define WINDOW_MOST_LINES 5
+#define WINDOW_LABEL_BYTES 32
+
+/**
+ * @brief Load the Remaster's dialog box art.
+ * @param w Set to the panel's width in its own pixels, or NULL.
+ * @param h Set to its height, or NULL.
+ * @return Nonzero when its switch is on and the panel and the page arrow can be drawn.
+ */
+static int window_art_ready(int* w, int* h)
+{
+    return enabled(LOM_REMASTER_SWITCH_DIALOG) && lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PANEL, w, h) &&
+           lom_remaster_picture_ready(WINDOW_FILE, WINDOW_PROMPT, NULL, NULL);
+}
+
+int lom_remaster_dialog_ready(void)
+{
+    return window_art_ready(NULL, NULL);
+}
+
+/**
+ * @brief Pick the Remaster's box for a window of some size: the one with as many lines as the window, up to its most,
+ *        in whichever of its widths is nearest the window's (its widest only comes with one line), or the three-line
+ *        wide one it always has when that one can't be drawn.
+ * @param w The window's frame's width.
+ * @param h Its height.
+ * @param label Set to the box's label, WINDOW_LABEL_BYTES long.
+ * @param hd_w Set to its width, in its own pixels.
+ * @param hd_h Set to its height.
+ * @return Nonzero when a box can be drawn.
+ */
+static int window_panel(int w, int h, char* label, int* hd_w, int* hd_h)
+{
+    static const struct
+    {
+        const char* name;
+        int hd_w;
+        int one_line;
+    } widths[] = {{"narrow", 1240, 0}, {"wide", 1384, 0}, {"exlarge", 1532, 1}};
+    const int lines = (h - WINDOW_EDGES + WINDOW_LINE / 2) / WINDOW_LINE;
+    const int kept = lines < 1 ? 1 : lines > WINDOW_MOST_LINES ? WINDOW_MOST_LINES : lines;
+    int best = -1;
+
+    for (int i = 0; i < (int)(sizeof(widths) / sizeof(widths[0])); ++i)
+    {
+        if ((!widths[i].one_line || kept == 1) &&
+            (best < 0 || abs(widths[i].hd_w * 2 - w * 9) < abs(widths[best].hd_w * 2 - w * 9)))
+        {
+            best = i;
+        }
+    }
+
+    snprintf(label, WINDOW_LABEL_BYTES, "%s_%dline", widths[best].name, kept);
+
+    if (lom_remaster_picture_ready(WINDOW_FILE, label, hd_w, hd_h))
+    {
+        return 1;
+    }
+
+    snprintf(label, WINDOW_LABEL_BYTES, "%s", WINDOW_PANEL);
+    return lom_remaster_picture_ready(WINDOW_FILE, label, hd_w, hd_h);
+}
+
+int lom_remaster_box_slices(const LomRemasterBox* box, int x, int y, int w, int h, int row, LomRemasterPart parts[3])
+{
+    const int fit = w / 2 < h / 2 ? w / 2 : h / 2;
+    const int corner = box->corner < fit ? box->corner : fit;
+    const int hd_corner = corner * box->hd_corner / box->corner;
+    const int ys[4] = {y, y + corner, y + h - corner, y + h};
+    const int vs[4] = {box->area[1], box->area[1] + hd_corner, box->area[1] + box->area[3] - hd_corner, box->area[1] + box->area[3]};
+    const int xs[4] = {x, x + corner, x + w - corner, x + w};
+    const int us[4] = {box->area[0], box->area[0] + hd_corner, box->area[0] + box->area[2] - hd_corner, box->area[0] + box->area[2]};
+    int count = 0;
+
+    if (row < 0 || row >= WINDOW_ROWS || ys[row] >= ys[row + 1])
+    {
+        return 0;
+    }
+
+    for (int column = 0; column < 3; ++column)
+    {
+        if (xs[column] >= xs[column + 1])
+        {
+            continue;
+        }
+
+        LomRemasterPart* part = &parts[count++];
+        memset(part, 0, sizeof(*part));
+        snprintf(part->file, sizeof(part->file), "%s", box->file);
+        snprintf(part->label, sizeof(part->label), "%s", box->label);
+        part->area[0] = us[column];
+        part->area[1] = vs[row];
+        part->area[2] = us[column + 1] - us[column];
+        part->area[3] = vs[row + 1] - vs[row];
+        set_rect_xy(part, xs[column], ys[row], xs[column + 1], ys[row + 1]);
+    }
+
+    return count;
+}
+
+/**
+ * @brief Draw one of the Remaster's boxes over a frame the game built, a row of it over each of its first three
+ *        primitives, which a frame always has; the rest draw nothing. It's drawn as it is, over what's there.
+ * @param box The box.
+ * @param code The frame's first primitive's code word.
+ * @param words How many words each primitive has from its code word on.
+ * @param stride How far each next primitive's code word is, in bytes.
+ * @param count How many primitives.
+ * @param x Where the box goes: its left.
+ * @param y Its top.
+ * @param w Its width.
+ * @param h Its height.
+ */
+static void draw_box(const LomRemasterBox* box, void* code, int words, int stride, int count, int x, int y, int w, int h)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        LomRemasterPart parts[3];
+        const int placed = i < WINDOW_ROWS ? lom_remaster_box_slices(box, x, y, w, h, i, parts) : 0;
+        int first = -1, last = -1;
+
+        for (int part = 0; part < placed; ++part)
+        {
+            const int placement = lom_remaster_picture_place(parts[part].file, parts[part].label, parts[part].area, parts[part].xy, -1, last);
+
+            if (placement >= 0)
+            {
+                lom_remaster_picture_style(placement, 0x808080, 0);
+                last = placement;
+                first = first < 0 ? placement : first;
+            }
+        }
+
+        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, words, first);
+    }
+}
+
+/**
+ * @note The Remaster's boxes come in a few fixed sizes, where the PS1 sizes its
+ *       windows to their text, so the nearest of its boxes to the window's own
+ *       size (window_panel) is drawn at the size asked for: its corners as they
+ *       are, at 4.5 times, and its edges and middle stretched between them. It's
+ *       picked by the window's size, not the frame's, so a window opening or
+ *       closing keeps its box. A row of it goes over each of the frame's first
+ *       three primitives, which a frame always has, and the rest draw nothing.
+ *       It's drawn as it is, over what's there, as the Remaster's boxes are.
+ */
+void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h)
+{
+    char label[WINDOW_LABEL_BYTES];
+    int hd_w = 0, hd_h = 0;
+
+    if (!code || count <= 0 || w <= 0 || h <= 0 || !window_art_ready(NULL, NULL) || !window_panel(window_w, window_h, label, &hd_w, &hd_h))
+    {
+        return;
+    }
+
+    const LomRemasterBox box = {WINDOW_FILE, label, {0, 0, hd_w, hd_h}, WINDOW_SLICE, WINDOW_SLICE_HD};
+    draw_box(&box, code, words, stride, count, x, y, w, h);
+}
+
+/**
+ * @note The Remaster's page arrow is the PS1's prompt at 4.5 times, so it goes
+ *       where the PS1's is, on the middle of its height, over the bottom of the
+ *       box. It blinks lit and dark as the PS1's does, and shows pushed in when
+ *       the PS1's does, on the button being pressed; an arrow the Remaster
+ *       hasn't got is drawn lit.
+ */
+void lom_remaster_text_window_prompt(void* code, int frame)
+{
+    static const char* const arrows[] = {WINDOW_PROMPT, "forwardpage_off", "forwardpage_push"};
+    const char* arrow = frame > 0 && frame < 3 ? arrows[frame] : WINDOW_PROMPT;
+    int aw = 0, ah = 0;
+
+    if (!code || !window_art_ready(NULL, NULL))
+    {
+        return;
+    }
+
+    if (!lom_remaster_picture_ready(WINDOW_FILE, arrow, &aw, &ah))
+    {
+        arrow = WINDOW_PROMPT;
+
+        if (!lom_remaster_picture_ready(WINDOW_FILE, arrow, &aw, &ah))
+        {
+            return;
+        }
+    }
+
+    uint32_t* words = code;
+    const int w = (aw * 2 + 4) / 9, h = (ah * 2 + 4) / 9;
+    const int x = (int16_t)(words[1] & 0xFFFF), y = (int16_t)(words[1] >> 16) + (WINDOW_PROMPT_H - h) / 2;
+    const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
+    const int placement = lom_remaster_picture_place(WINDOW_FILE, arrow, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, 0x808080, 0);
+    }
+
+    lom_remaster_picture_command(words, SPRITE_WORDS, placement);
+}
+
+#define SHOP_FILE "system/image/shop_win.psb.m"
+#define SHOP_FRAME "shop_win"
+#define SHOP_ARROW_UP_FILE "system/image/shop_arrow_up.psb.m"
+#define SHOP_ARROW_UP "shop_arrow_up"
+#define SHOP_ARROW_DOWN_FILE "system/image/shop_arrow_down.psb.m"
+#define SHOP_ARROW_DOWN "shop_arrow_down"
+#define SHOP_FRAME_OUT 3
+
+static const LomRemasterBox s_shop_box = {SHOP_FILE, SHOP_FRAME, {13, 17, 129, 181}, 6, 27};
+static int s_shop;
+
+int lom_remaster_shop_begin(void)
+{
+    s_shop = enabled(LOM_REMASTER_SWITCH_SHOP) && lom_remaster_picture_ready(SHOP_FILE, SHOP_FRAME, NULL, NULL);
+    return s_shop;
+}
+
+void lom_remaster_shop_end(void)
+{
+    s_shop = 0;
+}
+
+int lom_remaster_shop_hd(void)
+{
+    return s_shop;
+}
+
+/**
+ * @note The Remaster's shop frame is the PS1's at 4.5 times, brass with bone corners round a darkened middle, so it
+ *       goes where the PS1's does, its bar on the window's edge, cut into corners, edges and middle and stretched to
+ *       the window, the corners smaller as a window opens. Its middle darkens the window as the Remaster's does, so
+ *       the PS1's fill isn't drawn.
+ */
+int lom_remaster_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h)
+{
+    if (!s_shop || !code || count <= 0 || w < 0 || h < 0)
+    {
+        return 0;
+    }
+
+    draw_box(&s_shop_box, code, SPRITE_WORDS, stride, count, x - SHOP_FRAME_OUT, y - SHOP_FRAME_OUT, w + 2 * SHOP_FRAME_OUT, h + 2 * SHOP_FRAME_OUT);
+    return 1;
+}
+
+/**
+ * @note The Remaster's scroll arrows are the PS1's at 4.5 times, so each goes on the middle of where the PS1's is.
+ */
+void lom_remaster_field_menu_arrow(void* code, int stride, int count, int x, int y, int up)
+{
+    const char* file = up ? SHOP_ARROW_UP_FILE : SHOP_ARROW_DOWN_FILE;
+    const char* label = up ? SHOP_ARROW_UP : SHOP_ARROW_DOWN;
+    int aw = 0, ah = 0;
+
+    if (!s_shop || !code || count <= 0 || !lom_remaster_picture_ready(file, label, &aw, &ah))
+    {
+        return;
+    }
+
+    const int w = (aw * 2 + 4) / 9, h = (ah * 2 + 4) / 9;
+    const int x0 = x - w / 2, y0 = y - h / 2;
+    const int xy[8] = {x0, y0, x0 + w, y0, x0, y0 + h, x0 + w, y0 + h};
+    const int placement = lom_remaster_picture_place(file, label, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, 0x808080, 0);
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        lom_remaster_picture_command((unsigned char*)code + (size_t)i * (size_t)stride, SPRITE_WORDS, i == 0 ? placement : -1);
+    }
+}
+
+#define ZUKAN_DIRECTORY "system/image/zukan/"
+#define ZUKAN_WORD_FILL 0xF8F8F8
+#define ZUKAN_WORD_SHADOW 0x202020
+#if defined(VERSION_JP)
+#define ZUKAN_CANCEL_MARK "\xC3\x97"
+#else
+#define ZUKAN_CANCEL_MARK "\xE2\x97\x8B"
+#endif
+#define ZUKAN_CANCEL_TAG "<btn_cancel>"
+
+static const char* const s_zukan_pictures[LOM_ZUKAN_PICTURE_COUNT] = {"zukan_bg", "zukan_arr_l", "zukan_arr_r", "zukan_page_up_icon",
+                                                                      "zukan_page_down_icon", "zukan_bar"};
+static char s_zukan_texts[LOM_ZUKAN_WORD_COUNT][WORD_BYTES];
+static int s_zukan;
+
+/**
+ * @brief The key of one of the encyclopedia's words in the Remaster's text files: PREV., NEXT and BACK.
+ * @param which LOM_ZUKAN_WORD_*.
+ * @param key Where it goes.
+ * @param room Bytes at @p key.
+ */
+static void zukan_key(int which, char* key, size_t room)
+{
+    snprintf(key, room, "zukan_b.png_label_%03d", which + 1);
+}
+
+static RemasterWords s_zukan_words = {LOM_ZUKAN_WORD_COUNT, zukan_key, s_zukan_texts, -1};
+
+/**
+ * @brief The file one of the encyclopedia's pictures is in, each in its own.
+ * @param picture LOM_ZUKAN_*.
+ * @param file Where it goes.
+ * @param room Bytes at @p file.
+ */
+static void zukan_file(int picture, char* file, size_t room)
+{
+    snprintf(file, room, "%s%s.psb.m", ZUKAN_DIRECTORY, s_zukan_pictures[picture]);
+}
+
+int lom_remaster_zukan_begin(void)
+{
+    s_zukan = enabled(LOM_REMASTER_SWITCH_ENCYCLOPEDIA) && lom_native_widescreen_enabled();
+
+    for (int i = 0; s_zukan && i < LOM_ZUKAN_PICTURE_COUNT; ++i)
+    {
+        char file[64];
+        zukan_file(i, file, sizeof(file));
+        s_zukan = lom_remaster_picture_ready(file, s_zukan_pictures[i], NULL, NULL);
+    }
+
+    return s_zukan;
+}
+
+void lom_remaster_zukan_end(void)
+{
+    s_zukan = 0;
+}
+
+int lom_remaster_zukan_on(void)
+{
+    return s_zukan;
+}
+
+/**
+ * @note The book is painted for the whole of a wide screen, so it's drawn over all of it, the PS1's screen where the
+ *       title's art puts it; the rest go where they're asked, drawn as they are, or tinted as the PS1 tints its bar's
+ *       parts (dim, or lit as they're pressed).
+ */
+void lom_remaster_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint)
+{
+    char file[64];
+    LomRemasterPart part;
+    int placement = -1;
+
+    if (!code || !s_zukan || picture < 0 || picture >= LOM_ZUKAN_PICTURE_COUNT)
+    {
+        return;
+    }
+
+    zukan_file(picture, file, sizeof(file));
+
+    if (picture == LOM_ZUKAN_BOOK)
+    {
+        const int whole[4] = {s_title_ps1[0], s_title_ps1[1], s_title_ps1[2], s_title_ps1[3]};
+        placement = art_part(file, s_zukan_pictures[picture], s_title_ps1, s_title_hd, 1, 0, 0, whole, lom_native_widescreen_margin(), &part)
+                        ? place_parts(&part, 1)
+                        : -1;
+    }
+    else if (w > 0 && h > 0)
+    {
+        const int xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
+        placement = lom_remaster_picture_place(file, s_zukan_pictures[picture], NULL, xy, -1, -1);
+    }
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, (int)(tint & 0xFFFFFF), 0);
+    }
+
+    lom_remaster_picture_command(code, SPRITE_WORDS, placement);
+}
+
+/**
+ * @note The words are the Remaster's, in the language of its names, with its cancel button's mark for BACK: ○ on the
+ *       North American disc and × on the Japanese one, as their games use them. A word goes on the baseline, a 4.5th of
+ *       the font's size.
+ */
+int lom_remaster_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width)
+{
+    const char* text = s_zukan ? remaster_word(&s_zukan_words, word) : NULL;
+    char utf8[WORD_BYTES];
+    LomRemasterLine line;
+
+    if (!text)
+    {
+        return 0;
+    }
+
+    const char* tag = strstr(text, ZUKAN_CANCEL_TAG);
+
+    if (tag)
+    {
+        snprintf(utf8, sizeof(utf8), "%.*s%s%s", (int)(tag - text), text, ZUKAN_CANCEL_MARK, tag + strlen(ZUKAN_CANCEL_TAG));
+    }
+    else
+    {
+        snprintf(utf8, sizeof(utf8), "%s", text);
+    }
+
+    if (lom_remaster_line(lom_remaster_names_language(), utf8, ZUKAN_WORD_FILL, ZUKAN_WORD_SHADOW, &line) != 0)
+    {
+        return 0;
+    }
+
+    if (width)
+    {
+        *width = line.w;
+    }
+
+    if (!code)
+    {
+        return 1;
+    }
+
+    const int x0 = align == LOM_CARDS_ALIGN_RIGHT ? x - line.w : align == LOM_CARDS_ALIGN_CENTER ? x - line.w / 2 : x;
+    const int top = baseline - line.ascent;
+    const int xy[8] = {x0, top, x0 + line.w, top, x0, top + line.h, x0 + line.w, top + line.h};
+    const int placement = lom_remaster_picture_place(line.file, line.label, NULL, xy, -1, -1);
+
+    if (placement >= 0)
+    {
+        lom_remaster_picture_style(placement, (int)(tint & 0xFFFFFF), 0);
+    }
+
+    lom_remaster_picture_command(code, SPRITE_WORDS, placement);
+    return placement >= 0;
 }

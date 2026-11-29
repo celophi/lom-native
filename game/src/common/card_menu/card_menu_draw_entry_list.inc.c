@@ -1,4 +1,5 @@
 #include "common/card_menu.h"
+#include "lom_native_draw.h"
 #include "lom_native_gpu_packets.h"
 
 /**
@@ -10,6 +11,8 @@
  * @param x_offset Horizontal offset; screen X is derived from it.
  * @param y_offset Vertical offset applied to each row.
  * @return The updated primitive pointer after linking this frame's glyphs.
+ * @note In the port's Remaster layout the saves are the Remaster's rows (card_menu_draw_remaster_rows), so the list only
+ *       shows its messages.
  */
 void* card_menu_draw_entry_list(OT_TYPE* ot, void* prim, s32 x_offset, s32 y_offset)
 {
@@ -77,6 +80,11 @@ void* card_menu_draw_entry_list(OT_TYPE* ot, void* prim, s32 x_offset, s32 y_off
                                    CARD_MENU_LINE_HEIGHT - y_offset, FIELD_TEXT_ALIGN_CENTER);
             prim = field_draw_text(prim, ot, CARD_MENU_TEXT(text_table, CARD_MENU_TEXT_CARD_OR_CONTROLLER), FIELD_TEXT_COLOR_NORMAL, message_x,
                                    (CARD_MENU_LINE_HEIGHT * 2) - y_offset, FIELD_TEXT_ALIGN_CENTER);
+            break;
+        }
+
+        if (lom_draw_cards_on())
+        {
             break;
         }
 

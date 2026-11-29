@@ -539,6 +539,19 @@ int main(int argc, char** argv)
     key(SDL_SCANCODE_F1);
     CHECK(!lom_native_menu_open());
 
+    lom_native_menu_set_circle_confirms(true);
+    const SDL_JoystickID japanese = attach_pad("playstation", 0x054C, 0x0CE6);
+    key(SDL_SCANCODE_F1);
+    CHECK(lom_native_menu_open());
+    pad_button(japanese, SDL_GAMEPAD_BUTTON_EAST);
+    CHECK(lom_native_menu_open());
+    pad_button(japanese, SDL_GAMEPAD_BUTTON_SOUTH);
+    CHECK(lom_native_menu_open());
+    pad_button(japanese, SDL_GAMEPAD_BUTTON_SOUTH);
+    CHECK(!lom_native_menu_open());
+    SDL_DetachVirtualJoystick(japanese);
+    lom_native_menu_set_circle_confirms(false);
+
     struct Size
     {
         Uint32 width;

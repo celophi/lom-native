@@ -54,6 +54,9 @@ extern "C"
         LOM_REMASTER_SWITCH_TEXT,
         LOM_REMASTER_SWITCH_MENU,
         LOM_REMASTER_SWITCH_SAVES,
+        LOM_REMASTER_SWITCH_HERO_SELECT,
+        LOM_REMASTER_SWITCH_DIALOG,
+        LOM_REMASTER_SWITCH_SHOP,
         LOM_REMASTER_SWITCH_COUNT
     };
 
@@ -408,6 +411,28 @@ extern "C"
     int lom_remaster_menu_hd(void);
 
     /**
+     * @brief Nonzero while the screen on show writes the game's text in the
+     *        Remaster's fonts: the game's menu or a name entry laid out as the
+     *        Remaster's (lom_draw_text_hd).
+     */
+    int lom_remaster_screen_text_hd(void);
+
+    /**
+     * @brief Write a line of the game's text in the Remaster's fonts while the
+     *        screen on show does (lom_draw_text), as lom_remaster_menu_text.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param text The game's text.
+     * @param colour The PS1's text style, as field_draw_text takes it.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param left Set to its left, or NULL.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written; 0 to draw it in the PS1's font.
+     */
+    int lom_remaster_screen_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width);
+
+    /**
      * @brief Write a line of the menu's text in the Remaster's fonts
      *        (lom_draw_menu_text), in one of the PS1's text colours.
      * @param code The sprite's code word, or NULL only to measure it.
@@ -439,6 +464,199 @@ extern "C"
 
     /** @brief Nonzero when the title's backdrop is the Remaster's, which is painted wide enough for a wide frame. */
     int lom_remaster_title_wide(void);
+
+    /**
+     * @brief Draw the Remaster's dialog box over the frame of one of FIELD's
+     *        text windows (lom_draw_text_window_frame): its panel, cut into
+     *        corners, edges and middle and stretched to the frame.
+     * @param code The frame's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the frame is.
+     * @param x The frame's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param window_w The window's own frame's width, which picks the box: the
+     *        same as @p w unless it's opening or closing.
+     * @param window_h Its height.
+     */
+    void lom_remaster_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h);
+
+    /**
+     * @brief Draw the Remaster's page arrow over the prompt one of FIELD's
+     *        text windows shows when there's more to read
+     *        (lom_draw_text_window_prompt).
+     * @param code The prompt sprite's code word.
+     * @param frame The prompt's frame: 0 lit and 1 dark as it blinks, 2
+     *        pushed in.
+     */
+    void lom_remaster_text_window_prompt(void* code, int frame);
+
+    /**
+     * @brief Start drawing a frame of the shop (lom_draw_shop_begin): from
+     *        here to lom_remaster_shop_end its windows, arrows and lettering are
+     *        the Remaster's, while Shops is on and its art is there.
+     * @return Nonzero when they are.
+     */
+    int lom_remaster_shop_begin(void);
+
+    /** @brief Stop drawing a frame of the shop (lom_draw_shop_end). */
+    void lom_remaster_shop_end(void);
+
+    /** @brief Nonzero while a frame of the shop is drawn with the Remaster's art. */
+    int lom_remaster_shop_hd(void);
+
+    /**
+     * @brief Open the encyclopedia (lom_draw_zukan_begin): it's laid out as
+     *        the Remaster's book while Encyclopedia is on, Widescreen is, and
+     *        all its art is there, until lom_remaster_zukan_end.
+     * @return Nonzero when it is.
+     */
+    int lom_remaster_zukan_begin(void);
+
+    /** @brief Close the encyclopedia (lom_draw_zukan_end). */
+    void lom_remaster_zukan_end(void);
+
+    /** @brief Nonzero while the encyclopedia is laid out as the Remaster's book. */
+    int lom_remaster_zukan_on(void);
+
+    /**
+     * @brief Draw one of the encyclopedia's Remaster pictures over a sprite the
+     *        game built for it (lom_draw_zukan_picture).
+     * @param code The sprite's code word.
+     * @param picture LOM_ZUKAN_*.
+     * @param x Its left, on the PS1's screen; the book ignores it.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     */
+    void lom_remaster_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint);
+
+    /**
+     * @brief Write one of the encyclopedia's words for its bar, the Remaster's
+     *        own, over a sprite the game built for it (lom_draw_zukan_word).
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param word LOM_ZUKAN_WORD_*.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written.
+     */
+    int lom_remaster_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width);
+
+    /**
+     * @brief Draw the Remaster's shop frame over one of FIELD's menu frames
+     *        (lom_draw_field_menu_frame), while the shop is drawn with its art.
+     * @param code The frame's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites the frame's border is.
+     * @param x The window's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @return Nonzero when it's drawn, and the PS1's fill isn't wanted.
+     */
+    int lom_remaster_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw the Remaster's shop scroll arrow over one of FIELD's menu
+     *        scroll arrows (lom_draw_field_menu_arrow), while the shop is drawn
+     *        with its art.
+     * @param code The arrow's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites.
+     * @param x The arrow's middle.
+     * @param y The same, down.
+     * @param up Nonzero for the arrow up.
+     */
+    void lom_remaster_field_menu_arrow(void* code, int stride, int count, int x, int y, int up);
+
+    /**
+     * @brief How far one of the letters in one of FIELD's text windows moves
+     *        the next along (lom_draw_text_window_advance): its width in the
+     *        Remaster's font, on the PS1's screen, when the window's lines are
+     *        written in it.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines the letter goes on.
+     * @param x Where along it, or -1 when it isn't going on yet.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param width Its width in the PS1's font.
+     * @return The width to use.
+     */
+    int lom_remaster_text_window_advance(int window, int line, int x, int code, int width);
+
+    /**
+     * @brief Keep a letter one of FIELD's text windows has typed
+     *        (lom_draw_text_window_glyph), for its line to be written in the
+     *        Remaster's font. Anything already at or past it on the line goes.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines.
+     * @param x How far along the line it is, in the PS1's pixels.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param colour Its colour, FIELD_TEXT_COLOR_*.
+     */
+    void lom_remaster_text_window_glyph(int window, int line, int x, int code, int colour);
+
+    /**
+     * @brief Forget the letters kept for one of FIELD's text windows
+     *        (lom_draw_text_window_clear).
+     * @param window The window's slot.
+     */
+    void lom_remaster_text_window_clear(int window);
+
+    /**
+     * @brief Move the letters kept for one of FIELD's text windows up a line,
+     *        as it scrolls (lom_draw_text_window_scroll).
+     * @param window The window's slot.
+     */
+    void lom_remaster_text_window_scroll(int window);
+
+    /**
+     * @brief Write one of FIELD's text windows' lines in the Remaster's font
+     *        over the primitives the game built for it
+     *        (lom_draw_text_window_line), in the colours of its palette.
+     * @param code The line's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives.
+     * @param window The window's slot, or -1.
+     * @param line Which of the window's lines.
+     * @param clut The text's palette, as a primitive has it.
+     * @param area Where the line's lettering goes: left, top, width, height.
+     * @param span How many of the line's pixels @p area is across.
+     * @param clip_top Nothing above this is drawn.
+     */
+    void lom_remaster_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top);
+
+    /**
+     * @brief Nonzero when the new game's hero picker is the Remaster's, whose
+     *        wall reaches past a wide frame's sides.
+     */
+    int lom_remaster_hero_select_wide(void);
+
+    /**
+     * @brief How far one of the hero picker's parts has slid across, for
+     *        the Remaster's layout in a wide frame (lom_draw_hero_select_slide).
+     * @param entry LOM_HERO_SELECT_*.
+     * @param slide How far the PS1 has slid it: 0 on the heroes, 160 on the
+     *        first hero's weapons and -160 on the second's, or on the way.
+     * @return How far to slide it.
+     */
+    int lom_remaster_hero_select_slide(int entry, int slide);
+
+    /**
+     * @brief Draw the Remaster's art or lettering for one sprite of one of the
+     *        hero picker's parts (lom_draw_hero_select_strip).
+     * @param code The sprite's code word.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param x Where the part's top left is on the screen.
+     * @param y The same, down.
+     */
+    void lom_remaster_hero_select_strip(void* code, int entry, int x, int y);
 
     /**
      * @brief Start a name entry: it's laid out as the Remaster's when HD
@@ -542,7 +760,9 @@ extern "C"
      * @brief Lay out one of name entry's glyphs as the Remaster does
      *        (lom_draw_gname_glyph): drop a button the background has painted
      *        in, or move the delete button's arrow onto its painted button,
-     *        move a tab onto the wood, or draw the Remaster's picture of it.
+     *        move a tab onto the wood, or draw the Remaster's picture of it:
+     *        the grid's scroll markers are its downward hand, turned over for
+     *        up.
      * @param code The glyph's sprite's code word.
      * @param sprites How many sprites it is: 2 with its shadow, else 1.
      * @param stride How far the shadow's code word is, in bytes.

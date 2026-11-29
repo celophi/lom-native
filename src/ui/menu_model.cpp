@@ -113,10 +113,16 @@ LOM_MENU_TEXT(hd_backgrounds_help, "Draws towns and dungeons with the Remaster's
                                    "A few rooms also have the Remaster's small changes to where you can walk.");
 LOM_MENU_TEXT(faces_label, "Faces");
 LOM_MENU_TEXT(faces_help, "The faces in conversations, repainted.");
+LOM_MENU_TEXT(dialog_label, "Dialog boxes");
+LOM_MENU_TEXT(dialog_help, "The windows people's words and the game's messages come up in, as the Remaster's boxes and lettering, with its "
+                           "arrow for reading on.");
 LOM_MENU_TEXT(encyclopedia_label, "Encyclopedia");
-LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted.");
+LOM_MENU_TEXT(encyclopedia_help, "The encyclopedia's pictures, repainted. With Widescreen on, the Remaster's book too, with its lettering.");
 LOM_MENU_TEXT(title_screen_label, "Title screen");
 LOM_MENU_TEXT(title_screen_help, "The title screen's background and logo, painted wide for Widescreen, and its menu and copyright line.");
+LOM_MENU_TEXT(hero_select_label, "Character select");
+LOM_MENU_TEXT(hero_select_help, "Picking your hero and starting weapon for a new game on the Remaster's screen: its wall with the heroes painted "
+                                "in the doors, its banner and weapon window, and its words. Wide with Widescreen on.");
 LOM_MENU_TEXT(name_entry_label, "Name entry");
 LOM_MENU_TEXT(name_entry_help, "Naming your hero, pets and golems on the Remaster's screen. Only with Widescreen on: it's painted for a wide screen, "
                                "so in 4:3 it's the PS1's.");
@@ -127,6 +133,8 @@ LOM_MENU_TEXT(world_map_help, "The world map's Mana Tree panel, spirits, and day
 LOM_MENU_TEXT(saves_label, "Save screens");
 LOM_MENU_TEXT(saves_help, "Loading and saving on the Remaster's screen: its background, and a row for each save with the hero's face, play time, "
                           "place and name. Only with Widescreen on: it's painted for a wide screen, so in 4:3 it's the PS1's.");
+LOM_MENU_TEXT(shops_label, "Shops");
+LOM_MENU_TEXT(shops_help, "Buying and selling in the Remaster's windows, with its frames, arrows and lettering.");
 LOM_MENU_TEXT(game_menu_label, "Game menu");
 LOM_MENU_TEXT(game_menu_help, "The game's menu with the Remaster's tab icons. With Widescreen on it also takes the Remaster's background and layout, "
                               "with the tabs in two columns down the side.");
@@ -165,19 +173,22 @@ struct RemasterPart
 const RemasterPart remaster_parts[] = {
     {LOM_REMASTER_SWITCH_BACKGROUNDS, backgrounds_label, hd_backgrounds_help},
     {LOM_REMASTER_SWITCH_FACES, faces_label, faces_help},
+    {LOM_REMASTER_SWITCH_DIALOG, dialog_label, dialog_help},
     {LOM_REMASTER_SWITCH_ENCYCLOPEDIA, encyclopedia_label, encyclopedia_help},
     {LOM_REMASTER_SWITCH_TITLE, title_screen_label, title_screen_help},
+    {LOM_REMASTER_SWITCH_HERO_SELECT, hero_select_label, hero_select_help},
     {LOM_REMASTER_SWITCH_NAME_ENTRY, name_entry_label, name_entry_help},
     {LOM_REMASTER_SWITCH_WORLD_SELECT, wall_map_label, wall_map_help},
     {LOM_REMASTER_SWITCH_WORLD_MAP, world_map_label, world_map_help},
     {LOM_REMASTER_SWITCH_MENU, game_menu_label, game_menu_help},
     {LOM_REMASTER_SWITCH_SAVES, saves_label, saves_help},
+    {LOM_REMASTER_SWITCH_SHOP, shops_label, shops_help},
     {LOM_REMASTER_SWITCH_MOVIES, movies_label, hd_movies_help},
     {LOM_REMASTER_SWITCH_MUSIC, remaster_music_label, remaster_music_help},
     {LOM_REMASTER_SWITCH_EFFECTS, remaster_effects_label, remaster_effects_help},
     {LOM_REMASTER_SWITCH_TEXT, remaster_text_label, remaster_text_help},
 };
-LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it's back on the next time you play. The launcher's Mods window decides which mods load.");
+LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it stays off until you turn it back on here. The launcher's Mods window decides which mods are on this page.");
 LOM_MENU_TEXT(mods_empty_label, "No mods to turn on and off here");
 LOM_MENU_TEXT(mods_empty_help, "Mods that can be turned on and off while you play show here, once they're on in the launcher's Mods window.");
 LOM_MENU_TEXT(seed_label, "Seed: %s");

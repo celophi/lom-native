@@ -140,8 +140,8 @@
 0x80102784 4 __typeof__(g_slot_slide_y_lerped) g_slot_slide_y_lerped;
 0x80102788 4 __typeof__(g_weapon_list_scroll_frames) g_weapon_list_scroll_frames;
 [gname]
-0x80142C6C 12 _Alignas(16) unsigned char lom_unit_storage_g_panel_char_offsets[12] __asm__(LOM_UNIT_SYMBOL("g_panel_char_offsets"));
-0x80142C78 4 _Alignas(16) unsigned char lom_unit_storage_g_kanji_cat_names_offset[4] __asm__(LOM_UNIT_SYMBOL("g_kanji_cat_names_offset"));
+0x80142C6C 20 _Alignas(16) unsigned char lom_unit_storage_g_panel_char_offsets[20] __asm__(LOM_UNIT_SYMBOL("g_panel_char_offsets"));
+0x80142C78 4 g_kanji_cat_names_offset is 12 bytes into g_panel_char_offsets
 0x80142C80 200 _Alignas(16) unsigned char lom_unit_storage_g_kanji_cat_entries[200] __asm__(LOM_UNIT_SYMBOL("g_kanji_cat_entries"));
 0x80142D48 312 _Alignas(16) unsigned char lom_unit_storage_g_glyph_table[312] __asm__(LOM_UNIT_SYMBOL("g_glyph_table"));
 0x80142E80 52 _Alignas(16) unsigned char lom_unit_storage_g_tab_cursor_pos[52] __asm__(LOM_UNIT_SYMBOL("g_tab_cursor_pos"));

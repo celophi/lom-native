@@ -50,6 +50,38 @@ extern "C"
         LOM_TITLE_MENU_CURSOR
     };
 
+    enum
+    {
+        LOM_HERO_SELECT_CAPTION,
+        LOM_HERO_SELECT_BANNER,
+        LOM_HERO_SELECT_HERO0_ICONS,
+        LOM_HERO_SELECT_HERO0_NAMES,
+        LOM_HERO_SELECT_HERO0_DOWN_L,
+        LOM_HERO_SELECT_HERO0_DOWN_R,
+        LOM_HERO_SELECT_HERO0_CURSOR,
+        LOM_HERO_SELECT_HERO0_UP_L,
+        LOM_HERO_SELECT_HERO0_UP_R,
+        LOM_HERO_SELECT_HERO1_ICONS,
+        LOM_HERO_SELECT_HERO1_NAMES,
+        LOM_HERO_SELECT_HERO1_DOWN_L,
+        LOM_HERO_SELECT_HERO1_DOWN_R,
+        LOM_HERO_SELECT_HERO1_CURSOR,
+        LOM_HERO_SELECT_HERO1_UP_L,
+        LOM_HERO_SELECT_HERO1_UP_R,
+        LOM_HERO_SELECT_HERO0_LIST_FRAME,
+        LOM_HERO_SELECT_HERO1_LIST_FRAME,
+        LOM_HERO_SELECT_HERO0_SELECTED,
+        LOM_HERO_SELECT_HERO1_SELECTED,
+        LOM_HERO_SELECT_HERO0_FIGURE,
+        LOM_HERO_SELECT_HERO1_FIGURE,
+        LOM_HERO_SELECT_HERO0_LABEL,
+        LOM_HERO_SELECT_HERO1_LABEL,
+        LOM_HERO_SELECT_HERO0_PORTRAIT,
+        LOM_HERO_SELECT_HERO1_PORTRAIT,
+        LOM_HERO_SELECT_BACKGROUND,
+        LOM_HERO_SELECT_ENTRY_COUNT
+    };
+
     /**
      * @brief Draw one of FIELD's actor or effect sprites.
      * @param list The drawing list entry for its depth.
@@ -186,6 +218,203 @@ extern "C"
      */
     void lom_draw_title_menu(void* code, int part, int index, int selected);
 
+    /**
+     * @brief Draw the frame of one of FIELD's text windows, which the game has
+     *        built from tiles of its window texture, so a renderer can draw it
+     *        from other art.
+     * @param code The frame's first primitive's code word.
+     * @param words How many words each primitive has from its code word on:
+     *              4 for the sprites of a window on screen, 9 for the warped
+     *              quads of one opening or closing.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the frame is.
+     * @param x The frame's left on the screen.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param window_w The window's own frame's width, the same as @p w unless
+     *              it's opening or closing.
+     * @param window_h Its height.
+     */
+    void lom_draw_text_window_frame(void* code, int words, int stride, int count, int x, int y, int w, int h, int window_w, int window_h);
+
+    /**
+     * @brief Draw the prompt one of FIELD's text windows shows when there's
+     *        more to read, a sprite the game has built, so a renderer can draw
+     *        it from other art.
+     * @param code The sprite's code word.
+     * @param frame Which of its frames: 0 and 1 as it blinks, 2 pushed in.
+     */
+    void lom_draw_text_window_prompt(void* code, int frame);
+
+    /** @brief Note the shop is starting to draw a frame, so a renderer can draw it from other art. */
+    void lom_draw_shop_begin(void);
+
+    enum
+    {
+        LOM_ZUKAN_BOOK,
+        LOM_ZUKAN_ARROW_PREVIOUS,
+        LOM_ZUKAN_ARROW_NEXT,
+        LOM_ZUKAN_SCROLL_UP,
+        LOM_ZUKAN_SCROLL_DOWN,
+        LOM_ZUKAN_HIGHLIGHT,
+        LOM_ZUKAN_PICTURE_COUNT
+    };
+
+    enum
+    {
+        LOM_ZUKAN_WORD_PREVIOUS,
+        LOM_ZUKAN_WORD_NEXT,
+        LOM_ZUKAN_WORD_BACK,
+        LOM_ZUKAN_WORD_COUNT
+    };
+
+    /**
+     * @brief Note the encyclopedia is opening, so a renderer can decide whether to lay it out from other art.
+     * @return Nonzero when it does, until lom_draw_zukan_end.
+     */
+    int lom_draw_zukan_begin(void);
+
+    /** @brief Note the encyclopedia has closed. */
+    void lom_draw_zukan_end(void);
+
+    /** @brief Nonzero while the encyclopedia is laid out from other art. */
+    int lom_draw_zukan_on(void);
+
+    /**
+     * @brief Draw one of the encyclopedia's pictures from other art over a sprite the game has built for it.
+     * @param code The sprite's code word.
+     * @param picture LOM_ZUKAN_*.
+     * @param x Its left on the screen; the book covers the whole screen.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     */
+    void lom_draw_zukan_picture(void* code, int picture, int x, int y, int w, int h, unsigned tint);
+
+    /**
+     * @brief Write one of the encyclopedia's words for its bar from other art over a sprite the game has built for it.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param word LOM_ZUKAN_WORD_*.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*.
+     * @param tint The colour to draw it in, 0x808080 as it is.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written.
+     */
+    int lom_draw_zukan_word(void* code, int word, int x, int baseline, int align, unsigned tint, int* width);
+
+    /** @brief Note the shop has finished drawing a frame. */
+    void lom_draw_shop_end(void);
+
+    /**
+     * @brief Draw the border of one of FIELD's menu frames, sprites the game has
+     *        built from tiles of its frame texture, so a renderer can draw it
+     *        from other art.
+     * @param code The border's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites the border is.
+     * @param x The window's left.
+     * @param y Its top.
+     * @param w Its width.
+     * @param h Its height.
+     * @return Nonzero when it's drawn from other art, whose own middle darkens the window, so the game leaves its fill
+     *         out.
+     */
+    int lom_draw_field_menu_frame(void* code, int stride, int count, int x, int y, int w, int h);
+
+    /**
+     * @brief Draw one of FIELD's menu scroll arrows, sprites the game has built,
+     *        so a renderer can draw it from other art.
+     * @param code The arrow's first sprite's code word.
+     * @param stride How far each next sprite's code word is, in bytes.
+     * @param count How many sprites.
+     * @param x The arrow's middle.
+     * @param y The same, down.
+     * @param up Nonzero for the arrow up.
+     */
+    void lom_draw_field_menu_arrow(void* code, int stride, int count, int x, int y, int up);
+
+    /**
+     * @brief How far one of the letters in one of FIELD's text windows moves
+     *        the next along, so a renderer writing them in another font can
+     *        have the game wrap its lines to that font's widths.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines the letter goes on.
+     * @param x Where along it, or -1 when the game is only looking ahead.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param width How far it moves along in the PS1's font.
+     * @return How far it moves along.
+     */
+    int lom_draw_text_window_advance(int window, int line, int x, int code, int width);
+
+    /**
+     * @brief Note a letter one of FIELD's text windows has just typed into its
+     *        line, so a renderer can write it in another font.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines, from its top.
+     * @param x How far along the line it is.
+     * @param code The letter's code, as FIELD's text has it.
+     * @param colour Its colour, FIELD_TEXT_COLOR_*.
+     */
+    void lom_draw_text_window_glyph(int window, int line, int x, int code, int colour);
+
+    /**
+     * @brief Note one of FIELD's text windows has rubbed out all its lines.
+     * @param window The window's slot.
+     */
+    void lom_draw_text_window_clear(int window);
+
+    /**
+     * @brief Note one of FIELD's text windows has moved its lines up one,
+     *        rubbing out its last.
+     * @param window The window's slot.
+     */
+    void lom_draw_text_window_scroll(int window);
+
+    /**
+     * @brief Draw a line of one of FIELD's text windows, primitives the game
+     *        has built to draw it from the PS1's lettering, so a renderer can
+     *        write it in another font.
+     * @param code The line's first primitive's code word.
+     * @param words How many words each primitive has from its code word on.
+     * @param stride How far each next primitive's code word is, in bytes.
+     * @param count How many primitives the line is.
+     * @param window The window's slot, or -1 for text no renderer draws.
+     * @param line Which of the window's lines, from its top.
+     * @param clut The text's palette, as a primitive has it.
+     * @param area Where the line's lettering goes on the screen, as its left,
+     *        top, width and height: @p span of the line's pixels across and
+     *        FIELD_TEXT_LINE_HEIGHT down.
+     * @param span How many of the line's pixels @p area is across.
+     * @param clip_top Nothing above this is drawn, for a line scrolling out.
+     */
+    void lom_draw_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top);
+
+    /**
+     * @brief How far to slide one of the new game's hero picker's parts across,
+     *        so a renderer laying it out for a wide frame can move it.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param slide How far the game has slid the picker: 0 on the heroes, 160
+     *              on the first hero's weapons and -160 on the second's, or on
+     *              the way.
+     * @return How far to slide the part.
+     */
+    int lom_draw_hero_select_slide(int entry, int slide);
+
+    /**
+     * @brief Draw one sprite of one of the hero picker's parts, which the game
+     *        draws as a strip of sprites, each up to 128 wide, so a renderer
+     *        can draw it from other art.
+     * @param code The sprite's code word.
+     * @param entry LOM_HERO_SELECT_*.
+     * @param x Where the part's top left is on the screen.
+     * @param y The same, down.
+     */
+    void lom_draw_hero_select_strip(void* code, int entry, int x, int y);
+
     /** @brief Start a save or load screen, deciding whether it's laid out as the Remaster's. */
     void lom_draw_cards_begin(void);
 
@@ -250,6 +479,29 @@ extern "C"
 
     /** @brief Nonzero while the game's menu writes its text in the Remaster's fonts. */
     int lom_draw_menu_hd(void);
+
+    /**
+     * @brief Nonzero while the screen on show writes the game's text in the
+     *        Remaster's fonts: the game's menu with the Remaster's art, or a
+     *        name entry laid out as the Remaster's.
+     */
+    int lom_draw_text_hd(void);
+
+    /**
+     * @brief Write a line of the game's text in the Remaster's fonts while the
+     *        screen on show does, over a sprite the game has built but not
+     *        linked, as lom_draw_menu_text.
+     * @param code The sprite's code word, or NULL only to measure it.
+     * @param text The game's text.
+     * @param colour The PS1's text style, as field_draw_text takes it.
+     * @param x Its left, right or middle (@p align).
+     * @param baseline Its baseline.
+     * @param align LOM_CARDS_ALIGN_*, which match FIELD_TEXT_ALIGN_*.
+     * @param left Set to its left, or NULL.
+     * @param width Set to its width, or NULL.
+     * @return Nonzero when it's written; 0 to draw it in the PS1's font.
+     */
+    int lom_draw_text(void* code, const unsigned char* text, int colour, int x, int baseline, int align, int* left, int* width);
 
     /**
      * @brief Write a line of the menu's text in the Remaster's fonts, over a

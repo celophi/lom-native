@@ -34,14 +34,11 @@ static HdRendererProviderFake s_renderer_fake;
 
 static const uint32_t s_cursor_frames[] = {CURSOR_FRAME_1, CURSOR_FRAME_2, CURSOR_FRAME_3, CURSOR_FRAME_4};
 static RemasterPicture s_title_pictures[] = {
-    {"background", 1920, 1080, 0x305070FFu, 0, NULL},
-    {"logo-en", 1920, 1080, 0xE0C040FFu, 0, NULL},
-    {"new_game_asia", 270, 45, NEW_GAME_WORDS, 0, NULL},
-    {"load_game_asia", 270, 45, CONTINUE_WORDS, 0, NULL},
-    {"copyright_all", 810, 54, COPYRIGHT, 0, NULL},
+    {"background", 1920, 1080, 0x305070FFu, 0, NULL},    {"logo-en", 1920, 1080, 0xE0C040FFu, 0, NULL},        {"logo-ja", 1920, 1080, 0xC02020FFu, 0, NULL},
+    {"new_game_asia", 270, 45, NEW_GAME_WORDS, 0, NULL}, {"load_game_asia", 270, 45, CONTINUE_WORDS, 0, NULL}, {"copyright_all", 810, 54, COPYRIGHT, 0, NULL},
     {"cursor", 64, 16, 0, 4, s_cursor_frames},
 };
-static int s_title_picture_count = 6;
+static int s_title_picture_count = 7;
 static int s_hd_screens = 1;
 static int s_part = LOM_TITLE_MENU_ITEM;
 static int s_item = NEW_GAME;
@@ -173,6 +170,7 @@ SPECIFICATION(leaves_the_ps1_menu_when_hd_screens_are_off, "Title menu should le
 SPECIFICATION(leaves_the_ps1_menu_without_the_backdrop, "Title menu should leave the PS1's menu when the Remaster's backdrop can't be drawn")
 {
     s_title_pictures[1].label = "not-a-logo";
+    s_title_pictures[2].label = "not-a-logo-either";
 
     when_the_title_draws_part_of_its_menu();
 

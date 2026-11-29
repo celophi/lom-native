@@ -155,6 +155,53 @@ LOM_SPEC(ManageModsSpecification, "A mod the game would refuse should say why an
     });
 }
 
+LOM_SPEC(ManageModsSpecification, "A mod turned off in the game's menu should say so") {
+    given_a_mod(mods, "first", "first");
+    ASSERT_TRUE(AtomicFile::write(mods / "mods.ini", "first\noff=first\n", nullptr));
+    open_launcher();
+
+    in_the_mods_window([](QDialog* dialog, QListWidget* list) {
+        ASSERT_EQ(list->count(), 1);
+        EXPECT_EQ(list->item(0)->checkState(), Qt::Checked);
+        EXPECT_THAT(list->item(0)->text(), ContainsText("(off in the game's menu)"));
+        list->setCurrentRow(0);
+        EXPECT_TRUE(dialog->findChild<QLabel*>("modDetails")->text().contains("turned off in the game's menu (F1)"));
+    });
+
+    EXPECT_EQ(enabled_list(), "first\noff=first\n");
+}
+
+LOM_SPEC(ManageModsSpecification, "Turning a mod off here should have it back on in the game when it's turned on again") {
+    given_a_mod(mods, "first", "first");
+    ASSERT_TRUE(AtomicFile::write(mods / "mods.ini", "first\noff=first\n", nullptr));
+    open_launcher();
+
+    in_the_mods_window([this](QDialog*, QListWidget* list) {
+        list->item(0)->setCheckState(Qt::Unchecked);
+        EXPECT_EQ(enabled_list(), "");
+        EXPECT_FALSE(list->item(0)->text().contains("(off in the game's menu)"));
+        list->item(0)->setCheckState(Qt::Checked);
+        EXPECT_FALSE(list->item(0)->text().contains("(off in the game's menu)"));
+    });
+
+    EXPECT_EQ(enabled_list(), "first\n");
+}
+
+LOM_SPEC(ManageModsSpecification, "Changing other mods should leave a mod off in the game's menu off") {
+    given_a_mod(mods, "first", "first");
+    given_a_mod(mods, "second", "second");
+    ASSERT_TRUE(AtomicFile::write(mods / "mods.ini", "first\nsecond\noff=first\n", nullptr));
+    open_launcher();
+
+    in_the_mods_window([](QDialog*, QListWidget* list) {
+        ASSERT_EQ(list->count(), 2);
+        list->item(1)->setCheckState(Qt::Unchecked);
+        EXPECT_THAT(list->item(0)->text(), ContainsText("(off in the game's menu)"));
+    });
+
+    EXPECT_EQ(enabled_list(), "first\noff=first\n");
+}
+
 LOM_SPEC(ManageModsSpecification, "Adding a mod should copy its folder in under its id, turned off") {
     const std::filesystem::path downloads = data_directory / "downloads";
     mod_folder_choice = AppPaths::to_text(given_a_mod(downloads, "Cool Mod v2", "cool-mod"));

@@ -11,6 +11,7 @@
 #include "overlays/field/field_sound.h"
 #include "lom_native_graphics.h"
 #include "lom_native_gpu_packets.h"
+#include "lom_native_draw.h"
 
 #define MENU_TPAGE_X 256
 #define MENU_TPAGE_Y 256
@@ -79,6 +80,7 @@ void* field_draw_menu_frame(void* packet, OT_TYPE* ot, s32 x, s32 y, s32 width, 
     RECT texture;
     TILE* fill;
     DR_TPAGE* mode;
+    SPRT* border;
 
     clip = packet;
 
@@ -96,6 +98,7 @@ void* field_draw_menu_frame(void* packet, OT_TYPE* ot, s32 x, s32 y, s32 width, 
     lom_gpu_init_drawing_packet(clip, &draw_env);
     lom_gpu_link(ot, clip);
     packet = clip + 1;
+    border = packet;
 
     lom_gpu_set_rect(&destination, x - MENU_FRAME_BORDER / 2, y - MENU_FRAME_BORDER / 2, MENU_FRAME_BORDER, MENU_FRAME_BORDER);
     lom_gpu_set_rect(&texture, g_field_menu_frame_style + MENU_FRAME_TEX_U, MENU_FRAME_TEX_V, MENU_FRAME_BORDER, MENU_FRAME_BORDER);
@@ -124,6 +127,14 @@ void* field_draw_menu_frame(void* packet, OT_TYPE* ot, s32 x, s32 y, s32 width, 
     lom_gpu_set_rect(&texture, g_field_menu_frame_style + MENU_FRAME_TEX_U + MENU_FRAME_FAR, MENU_FRAME_TEX_V + MENU_FRAME_BORDER, MENU_FRAME_BORDER,
                      MENU_FRAME_EDGE);
     packet = field_draw_menu_sprite_tiles(packet, ot, &destination, &texture);
+
+    if (lom_draw_field_menu_frame(&border->r0, sizeof(SPRT), (s32)((SPRT*)packet - border), x, y, width, height))
+    {
+        mode = packet;
+        lom_gpu_init_tpage_packet(mode, 0, 0, MENU_FILL_TPAGE);
+        lom_gpu_link(ot, mode);
+        return mode + 1;
+    }
 
     fill = packet;
 
@@ -523,10 +534,12 @@ void field_draw_menu_elements(FieldRenderHalf* render)
 void* field_draw_menu_scroll_arrow(void* buffer, OT_TYPE* ot, s32 x, s32 y, s32 up)
 {
     DR_TPAGE* packet;
+    SPRT* arrow;
     RECT destination;
     RECT texture;
 
     packet = buffer;
+    arrow = buffer;
     lom_gpu_set_rect(&destination, x - MENU_ARROW_WIDTH / 2, y - MENU_ARROW_HEIGHT / 2, MENU_ARROW_WIDTH, MENU_ARROW_HEIGHT);
 
     if (up != 0)
@@ -541,6 +554,7 @@ void* field_draw_menu_scroll_arrow(void* buffer, OT_TYPE* ot, s32 x, s32 y, s32 
     }
 
     packet = field_draw_menu_sprite_tiles(packet, ot, &destination, &texture);
+    lom_draw_field_menu_arrow(&arrow->r0, sizeof(SPRT), (s32)((SPRT*)packet - arrow), x, y, up);
     lom_gpu_init_tpage_packet(packet, 0, 0, MENU_FRAME_TPAGE);
     lom_gpu_link(ot, packet);
     return packet + 1;

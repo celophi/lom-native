@@ -120,6 +120,8 @@ class Menu
     void click_at(float x, float y);
     void scroll_wheel(const SDL_MouseWheelEvent& event);
     SDL_GamepadType pad_type() const;
+    SDL_GamepadButton confirm_button() const;
+    SDL_GamepadButton back_button() const;
     void draw_face_button(SDL_GamepadButton button, ImVec2 center, float radius);
     void draw_dpad(ImVec2 center, float size, bool vertical);
 

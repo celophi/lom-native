@@ -62,6 +62,10 @@ QString row_text(const ModEntry& entry) {
         return text + QStringLiteral("  ") + QString(ui_text::mod_row_unmet);
     }
 
+    if (entry.off_in_game) {
+        return text + QStringLiteral("  ") + QString(ui_text::mod_row_off_in_game);
+    }
+
     return text;
 }
 
@@ -301,6 +305,10 @@ void ModsDialog::show_details() {
         lines.append(QString(ui_text::mod_in_game_toggle).toHtmlEscaped());
     }
 
+    if (entry.off_in_game) {
+        lines.append(QStringLiteral("<b>%1</b>").arg(QString(ui_text::mod_off_in_game).toHtmlEscaped()));
+    }
+
     if (!entry.switches.empty()) {
         lines.append(QString(ui_text::mod_sets_switches).arg(joined(entry.switches)).toHtmlEscaped());
     }
@@ -338,6 +346,7 @@ void ModsDialog::toggled(QListWidgetItem* item) {
     }
 
     entries_[row].enabled = item->checkState() == Qt::Checked;
+    entries_[row].off_in_game = entries_[row].off_in_game && entries_[row].enabled;
     save();
     fill_list(row);
 }

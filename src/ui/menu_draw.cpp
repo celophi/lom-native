@@ -595,11 +595,11 @@ float Menu::draw_glyph(MenuHint::Control control, float x, float center_y)
 
         if (control == MenuHint::Control::Select)
         {
-            draw_face_button(SDL_GAMEPAD_BUTTON_SOUTH, center, height * 0.5f);
+            draw_face_button(confirm_button(), center, height * 0.5f);
         }
         else if (control == MenuHint::Control::Back || control == MenuHint::Control::Cancel)
         {
-            draw_face_button(SDL_GAMEPAD_BUTTON_EAST, center, height * 0.5f);
+            draw_face_button(back_button(), center, height * 0.5f);
         }
         else
         {

@@ -28,8 +28,11 @@
 #define LINE_BASELINE 42
 #define LINE_COLOURS 10
 #define LINE_COLOUR '\x01'
+#define LINE_MOVE '\x02'
 #define FONTS_OPEN 4
+#define WIDTHS_KEPT 0x250
 #define TEXT_FONT_LATIN "system/font/font_us.psb.m"
+#define TEXT_FONT_SYMBOLS "system/font/font_jp.psb.m"
 #define FADE_LABEL "@fade"
 #define FADE_STEPS 32
 #define FADE_SIZE 4
@@ -446,15 +449,52 @@ static int find_glyph(const LomPsb* const fonts[], int count, const char* key, F
 }
 
 /**
+ * @brief Find a letter for a line: in its language's font, then the Remaster's own Latin one, then, for the symbols
+ *        some fonts haven't got (the PS1's button marks, its quotes), its Japanese one, which has them all and is only
+ *        opened when a line needs it.
+ * @param file The language's font.
+ * @param key The letter, in UTF-8.
+ * @param glyph Set to where it is.
+ * @return 0, or -1 when none has it.
+ */
+static int line_glyph(const char* file, const char* key, FontGlyph* glyph)
+{
+    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
+
+    if (find_glyph(fonts, 2, key, glyph) == 0)
+    {
+        return 0;
+    }
+
+    const LomPsb* const symbols[1] = {strcmp(file, TEXT_FONT_SYMBOLS) != 0 ? open_font(TEXT_FONT_SYMBOLS) : NULL};
+    return find_glyph(symbols, 1, key, glyph);
+}
+
+/**
+ * @brief Read a move along a line's label: LINE_MOVE, a number and ";".
+ * @param q The LINE_MOVE, moved past the move.
+ * @return How far from the line's start the next letter goes.
+ */
+static int line_move(const char** q)
+{
+    char* end = NULL;
+    const long to = strtol(*q + 1, &end, 10);
+    *q = end && *end == ';' ? end + 1 : end ? end : *q + 1;
+    return to > 0 && to < LAYER_SIZE ? (int)to : 0;
+}
+
+/**
  * @brief Draw a line of text in the Remaster's fonts as a picture, at the
  *        fonts' own size, which is the Remaster's at 1080 lines: each letter
  *        its width along, on the baseline, with a drop shadow, in colours that
  *        can change along the line.
  * @param file The language's font; letters it doesn't have come from the
- *        Remaster's own (TEXT_FONT_LATIN).
+ *        Remaster's own (TEXT_FONT_LATIN), or its Japanese one (line_glyph).
  * @param label "%" then the colours, each fill and shadow as RRGGBBRRGGBB,
  *        then "|" and the text in UTF-8, in which LINE_COLOUR and a digit
- *        switches to that colour.
+ *        switches to that colour, and LINE_MOVE, a number and ";" moves the
+ *        next letter that many of the fonts' pixels from the line's start,
+ *        making the line at least that long.
  * @param w Set to the picture's width.
  * @param h Set to its height, the fonts' line and the shadow's drop.
  * @return The pixels, with a margin, which the caller frees, or NULL when no
@@ -478,8 +518,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
     }
 
     const char* text = p + 1;
-    const LomPsb* const fonts[2] = {open_font(file), strcmp(file, TEXT_FONT_LATIN) != 0 ? open_font(TEXT_FONT_LATIN) : NULL};
-    int width = 0;
+    int width = 0, pen = 0;
 
     for (const char* q = text; *q;)
     {
@@ -493,6 +532,13 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
             continue;
         }
 
+        if (*q == LINE_MOVE)
+        {
+            pen = line_move(&q);
+            width = pen > width ? pen : width;
+            continue;
+        }
+
         while (q[bytes] && ((unsigned char)q[bytes] & 0xC0) == 0x80 && bytes < (int)sizeof(key) - 1)
         {
             ++bytes;
@@ -501,12 +547,13 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
         memcpy(key, q, (size_t)bytes);
         key[bytes] = 0;
 
-        if (find_glyph(fonts, 2, key, &glyph) != 0)
+        if (line_glyph(file, key, &glyph) != 0)
         {
             return NULL;
         }
 
-        width += member_int(glyph.psb, glyph.letter, "width");
+        pen += member_int(glyph.psb, glyph.letter, "width");
+        width = pen > width ? pen : width;
         q += bytes;
     }
 
@@ -539,6 +586,12 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
                 continue;
             }
 
+            if (*q == LINE_MOVE)
+            {
+                left = line_move(&q);
+                continue;
+            }
+
             while (q[bytes] && ((unsigned char)q[bytes] & 0xC0) == 0x80 && bytes < (int)sizeof(key) - 1)
             {
                 ++bytes;
@@ -546,7 +599,7 @@ static unsigned char* load_line(const char* file, const char* label, int* w, int
 
             memcpy(key, q, (size_t)bytes);
             key[bytes] = 0;
-            find_glyph(fonts, 2, key, &glyph);
+            line_glyph(file, key, &glyph);
             const int top = LINE_BASELINE - member_int(glyph.psb, glyph.letter, "b") + shift;
             const unsigned rgb = colours[colour][pass == 0 ? 1 : 0];
 
@@ -605,10 +658,86 @@ static unsigned char* load_fade(const char* label, int* w, int* h)
 }
 
 /**
+ * @brief Read the cut a picture's label asks for: "label@x,y,w,h" for that
+ *        part of the picture, and "/n" after it to shrink the part n times.
+ * @param label The label.
+ * @param name Set to the label without its cut.
+ * @param room Bytes at @p name.
+ * @param cut Set to the part: x, y, width and height.
+ * @param shrink Set to how many times it's shrunk, 1 for not at all.
+ * @return 1 for a cut, 0 for none, -1 when it can't be read.
+ */
+static int picture_cut(const char* label, char* name, size_t room, int cut[4], int* shrink)
+{
+    const char* at = label ? strchr(label, '@') : NULL;
+
+    if (!at)
+    {
+        return 0;
+    }
+
+    *shrink = 1;
+    const int fields = sscanf(at + 1, "%d,%d,%d,%d/%d", &cut[0], &cut[1], &cut[2], &cut[3], shrink);
+
+    if ((size_t)(at - label) >= room || fields < 4 || cut[0] < 0 || cut[1] < 0 || cut[2] <= 0 || cut[3] <= 0 || *shrink < 1)
+    {
+        return -1;
+    }
+
+    memcpy(name, label, (size_t)(at - label));
+    name[at - label] = 0;
+    return 1;
+}
+
+/**
+ * @brief Cut part out of a picture's pixels and shrink it, each pixel the
+ *        average of the ones it covers.
+ * @param pixels The picture's pixels, with a margin around them, colours
+ *        already multiplied by their alpha.
+ * @param width The picture's width.
+ * @param cut The part: x, y, width and height.
+ * @param shrink How many times it's shrunk.
+ * @return The part's pixels, with a margin, which the caller frees, or NULL.
+ */
+static unsigned char* cut_picture(const unsigned char* pixels, int width, const int cut[4], int shrink)
+{
+    const int w = cut[2] / shrink, h = cut[3] / shrink, slot_w = w + 2 * MARGIN, from_w = width + 2 * MARGIN;
+    unsigned char* out = calloc((size_t)slot_w * (size_t)(h + 2 * MARGIN), 4);
+
+    for (int y = 0; out && y < h; ++y)
+    {
+        for (int x = 0; x < w; ++x)
+        {
+            unsigned sum[4] = {0, 0, 0, 0};
+
+            for (int dy = 0; dy < shrink; ++dy)
+            {
+                const unsigned char* row = pixels + ((size_t)(MARGIN + cut[1] + y * shrink + dy) * (size_t)from_w + (size_t)(MARGIN + cut[0] + x * shrink)) * 4;
+
+                for (int dx = 0; dx < shrink * 4; ++dx)
+                {
+                    sum[dx & 3] += row[dx];
+                }
+            }
+
+            unsigned char* p = out + ((size_t)(MARGIN + y) * (size_t)slot_w + (size_t)(MARGIN + x)) * 4;
+
+            for (int c = 0; c < 4; ++c)
+            {
+                p[c] = (unsigned char)(sum[c] / (unsigned)(shrink * shrink));
+            }
+        }
+    }
+
+    return out;
+}
+
+/**
  * @brief Load one of the Remaster's pictures, or one labeled part of it, as
  *        RGBA pixels. The last file opened stays open for the next call.
  * @param file Its PSB file.
- * @param label The part's label, or NULL for the whole picture.
+ * @param label The part's label, or NULL for the whole picture. It can end
+ *        with a cut (picture_cut), for a picture too big for a layer.
  * @param w Set to its width.
  * @param h Set to its height.
  * @return The pixels, which the caller frees, or NULL.
@@ -642,7 +771,11 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
         return pixels;
     }
 
-    if (!psb || lom_psb_member(psb, psb->root, "imageList", &list) != 0)
+    char whole[64];
+    int cut[4] = {0, 0, 0, 0}, shrink = 1;
+    const int cutting = picture_cut(label, whole, sizeof(whole), cut, &shrink);
+
+    if (!psb || cutting < 0 || lom_psb_member(psb, psb->root, "imageList", &list) != 0)
     {
         return NULL;
     }
@@ -657,7 +790,7 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
             continue;
         }
 
-        if (label && (lom_psb_member(psb, item, "label", &value) != 0 || !(name = lom_psb_string(psb, value)) || strcmp(name, label) != 0))
+        if (label && (lom_psb_member(psb, item, "label", &value) != 0 || !(name = lom_psb_string(psb, value)) || strcmp(name, cutting ? whole : label) != 0))
         {
             continue;
         }
@@ -676,8 +809,10 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
 
         const int height = (int)lom_psb_int(psb, value);
 
-        if (width <= 0 || height <= 0 || width + 2 * MARGIN > LAYER_SIZE || height + 2 * MARGIN > LAYER_SIZE ||
-            lom_psb_member(psb, item, "texture", &textures) != 0)
+        const int out_w = cutting ? cut[2] / shrink : width, out_h = cutting ? cut[3] / shrink : height;
+
+        if (width <= 0 || height <= 0 || out_w <= 0 || out_h <= 0 || out_w + 2 * MARGIN > LAYER_SIZE || out_h + 2 * MARGIN > LAYER_SIZE ||
+            (cutting && (cut[0] + cut[2] > width || cut[1] + cut[3] > height)) || lom_psb_member(psb, item, "texture", &textures) != 0)
         {
             break;
         }
@@ -692,6 +827,16 @@ static unsigned char* load_picture(const char* file, const char* label, int* w, 
             {
                 copy_texture(psb, texture, pixels, width, height);
             }
+        }
+
+        if (pixels && cutting)
+        {
+            premultiply(pixels, (size_t)(width + 2 * MARGIN) * (size_t)(height + 2 * MARGIN));
+            unsigned char* part = cut_picture(pixels, width, cut, shrink);
+            free(pixels);
+            *w = out_w;
+            *h = out_h;
+            return part;
         }
 
         *w = width;
@@ -1088,6 +1233,57 @@ void lom_remaster_picture_command(void* code, int words, int placement)
     {
         w[i] = 0;
     }
+}
+
+int lom_remaster_font_width(const char* file, uint32_t c)
+{
+    static char s_file[PATH_SIZE];
+    static short s_widths[WIDTHS_KEPT];
+    char key[8];
+    size_t at = 0;
+    FontGlyph glyph;
+
+    if (!file || c == 0)
+    {
+        return 0;
+    }
+
+    if (strcmp(s_file, file) != 0)
+    {
+        snprintf(s_file, sizeof(s_file), "%s", file);
+        memset(s_widths, 0, sizeof(s_widths));
+    }
+
+    if (c < WIDTHS_KEPT && s_widths[c])
+    {
+        return s_widths[c] > 0 ? s_widths[c] : 0;
+    }
+
+    if (c < 0x80)
+    {
+        key[at++] = (char)c;
+    }
+    else if (c < 0x800)
+    {
+        key[at++] = (char)(0xC0 | c >> 6);
+        key[at++] = (char)(0x80 | (c & 0x3F));
+    }
+    else
+    {
+        key[at++] = (char)(0xE0 | c >> 12);
+        key[at++] = (char)(0x80 | ((c >> 6) & 0x3F));
+        key[at++] = (char)(0x80 | (c & 0x3F));
+    }
+
+    key[at] = 0;
+    const int width = line_glyph(file, key, &glyph) == 0 ? member_int(glyph.psb, glyph.letter, "width") : 0;
+
+    if (c < WIDTHS_KEPT)
+    {
+        s_widths[c] = (short)(width > 0 ? width : -1);
+    }
+
+    return width > 0 ? width : 0;
 }
 
 void lom_remaster_ui_initialize(void)

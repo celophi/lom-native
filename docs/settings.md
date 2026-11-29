@@ -1,6 +1,8 @@
 # Settings
 
 F1 or the controller's Guide button opens the port's settings while you play.
+On a controller they take the game's buttons: Cross chooses and Circle goes back,
+and the other way round with the Japanese game, as it does.
 Out of the box it's the PS1 game, apart from the Remaster if you have it
 (below), which starts all on. Everything else here is off until you turn it on.
 
@@ -20,7 +22,7 @@ Remaster and Mods.
 
 **Fullscreen** is off by default. F4 does the same.
 
-**Widescreen** is off by default. With it on, towns, dungeons, fights and the world map show more of the world on each side, at 16:9. The world map keeps its corners where they were, the way the Remaster does. Places without the art for it, the menus and the movies stay 4:3 (apart from the Remaster's movies, below), and during a fight nobody can walk into the extra space. The title screen and the wall map you place your home on at the start are wide only with the Remaster's art (below), and so are name entry and the game's menu, which then take the Remaster's layout.
+**Widescreen** is off by default. With it on, towns, dungeons, fights and the world map show more of the world on each side, at 16:9. The world map keeps its corners where they were, the way the Remaster does. Places without the art for it, the menus and the movies stay 4:3 (apart from the Remaster's movies, below), and during a fight nobody can walk into the extra space. The title screen, the new game's character select and the wall map you place your home on at the start are wide only with the Remaster's art (below), and so are name entry and the game's menu, which then take the Remaster's layout.
 
 **Restore display defaults** puts these back: Sharp, 1x, 4:3, in a window.
 
@@ -72,13 +74,16 @@ With it, F1's Remaster page has a switch for all of it, **Use the Remaster**, an
 
 - **Backgrounds**. The Remaster's repainted backgrounds, from the next room you enter. Set Internal resolution to 4x to see all of their detail.
 - **Faces**. The repainted faces in conversations.
-- **Encyclopedia**. The encyclopedia's repainted pictures.
-- **Title screen**. The title screen's background and logo, wide with Widescreen on, and its menu, cursor and copyright line. With the Japanese disc the menu's words stay its own, since the Remaster's are in English.
-- **Name entry**. Naming your hero, pets and golems on the Remaster's screen: its background, with the buttons in a column (the Remaster's keyboard button deletes a letter, as the PS1's arrow does, and shows the arrow), its typewriter and paper, and the tabs moved onto the wood. Up and down move through the buttons there. It's painted for a wide screen, so only with Widescreen on; in 4:3 it's the PS1's.
+- **Dialog boxes**. The windows people's words and the game's messages come up in, as the Remaster's boxes and lettering, with its arrow for reading on. Lines wrap to the Remaster's letter widths. The PS1's button marks, heart and note come from the Remaster's Japanese font when the language's font hasn't got them. The Japanese disc keeps the PS1's lettering for now.
+- **Encyclopedia**. The encyclopedia's repainted pictures. With Widescreen on, the book is the Remaster's too, across the whole screen, with its highlight, scroll marks and arrows, and the titles, lists, pages, page numbers and PREV., NEXT and BACK in its lettering. Li'l Cactus's diaries are in the same book.
+- **Title screen**. The title screen's background and logo, wide with Widescreen on, and its menu, cursor and copyright line.
+- **Character select**. Picking your hero and starting weapon for a new game on the Remaster's screen: its wall, with the two heroes painted in the doors and its light on the one you pick, its banner, and its window and arrows for the weapon list. The captions and the weapons' names are the Remaster's words in its lettering, in the language of the game's text (with the Japanese disc and no Remaster text, its Japanese). The heroes walking at the bottom, the weapon icons and the cursor stay the PS1's. With Widescreen on it's wide, and each hero's weapons slide in from the side, as the Remaster's do.
+- **Name entry**. Naming your hero, pets and golems on the Remaster's screen: its background, with the buttons in a column (the Remaster's keyboard button deletes a letter, as the PS1's arrow does, and shows the arrow), its typewriter and paper, and the tabs moved onto the wood. The letters, the name you're typing and the line at the bottom are in the Remaster's lettering, with the North American disc. Up and down move through the buttons there. It's painted for a wide screen, so only with Widescreen on; in 4:3 it's the PS1's.
 - **Wall map**. The wall map you place your home on at the start, wide with Widescreen on.
 - **World map**. The world map's Mana Tree panel, spirits, and day and land names. The lands stay the PS1's.
 - **Game menu**. The game's menu with the Remaster's tab icons. With Widescreen on it also takes the Remaster's background and layout: the characters and item lists in a column down the side, the open one's pages in a second column next to it, Return in its own box below, and the pages laid out wider. Up and down move through a column, right goes from a tab into its pages and left goes back. The L1 and R1, and L2 and R2, prompts are the Remaster's: key caps named as it names them (LB and RB, LT and RT) with what the buttons do. That's with the North American disc only, since the Remaster's words for them can't be shown on the Japanese one. Its text is in the Remaster's lettering too, in the language of the game's text, at full resolution.
-- **Save screens**. Loading and saving on the Remaster's screen: its parchment background, with a row for each save showing the hero's face, play time, place and name, and Newest on the latest, all in the Remaster's own lettering, as are its questions and messages, which come up in the Remaster's dark window. Japanese, Korean and Chinese text is in the Remaster's lettering for those languages. The two memory card tabs are still there, below the rows. It's painted for a wide screen, so only with Widescreen on; in 4:3 it's the PS1's.
+- **Save screens**. Loading and saving on the Remaster's screen: its parchment background, with a row for each save showing the hero's face, play time, place and name, and Newest on the latest, all in the Remaster's own lettering, as are its questions and messages, which come up in the Remaster's dark window. Japanese, Korean and Chinese text is in the Remaster's lettering for those languages. The two memory card tabs are still there, below the rows. Picking another save to trade crafted items from looks the same, with what the PS1's details window said about the save (the hero playing now, no items to bring) on its row. It's painted for a wide screen, so only with Widescreen on; in 4:3 it's the PS1's.
+- **Shops**. Buying and selling in the Remaster's windows: its brass frames, which darken what's behind them as its windows do, its scroll arrows, and the names, prices and details in its lettering. The highlight on the row you're on and the scroll bar stay the PS1's.
 - **Movies**. The Remaster's high-definition opening, endings and staff roll in place of the PS1's, from the next movie. They're 16:9, so with Widescreen off they're letterboxed. The short movies inside scenes stay the PS1's.
 - **Music**. The Remaster's recordings of the soundtrack, from the next song. Under it, **Recordings** picks its original soundtrack or the arranged one.
 - **Sound effects**. The Remaster's recordings of the sound effects.

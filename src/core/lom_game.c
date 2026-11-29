@@ -197,3 +197,12 @@ void lom_native_game_shutdown(void)
     lom_native_psyz_set_quit_hook(NULL);
     s_initialized = 0;
 }
+
+int lom_native_game_circle_confirms(void)
+{
+#if defined(VERSION_JP)
+    return 1;
+#else
+    return 0;
+#endif
+}

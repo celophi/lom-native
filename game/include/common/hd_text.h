@@ -11,8 +11,9 @@
 #define HD_TEXT_NUMBER_BYTES 16
 
 /**
- * @brief Draw a line of the game's text: in the Remaster's fonts while the menu is drawn with the Remaster's art
- *        (lom_draw_menu_text), in the PS1's colour, otherwise or when they can't write it as the PS1 drew it.
+ * @brief Draw a line of the game's text: in the Remaster's fonts while the screen on show writes it in them, the menu
+ *        with the Remaster's art or a name entry laid out as the Remaster's (lom_draw_text), in the PS1's colour,
+ *        otherwise or when they can't write it as the PS1 drew it.
  * @param prim Primitive-buffer cursor.
  * @param ot Ordering-table entry.
  * @param text The text.
@@ -29,7 +30,7 @@ static inline void* hd_text_draw(void* prim, OT_TYPE* ot, u8* text, s32 color, s
     SPRT* sprite = (SPRT*)prim;
     int left = x;
 
-    if (!lom_draw_menu_hd() || *text == 0)
+    if (!lom_draw_text_hd() || *text == 0)
     {
         return field_draw_text(prim, ot, text, color, x, y, flags);
     }
@@ -38,7 +39,7 @@ static inline void* hd_text_draw(void* prim, OT_TYPE* ot, u8* text, s32 color, s
     lom_gpu_init_sprite(sprite);
     lom_gpu_set_xy0(sprite, x, y);
 
-    if (!lom_draw_menu_text((u8*)sprite + __builtin_offsetof(P_TAG, r0), text, color, x, y + HD_TEXT_PS1_ASCENT, flags & FIELD_TEXT_ALIGN_MASK, &left, NULL))
+    if (!lom_draw_text((u8*)sprite + __builtin_offsetof(P_TAG, r0), text, color, x, y + HD_TEXT_PS1_ASCENT, flags & FIELD_TEXT_ALIGN_MASK, &left, NULL))
     {
         return field_draw_text(prim, ot, text, color, x, y, flags);
     }
@@ -66,7 +67,7 @@ static inline void* hd_text_number(OT_TYPE* ot, void* prim, s32 value, s32 color
     s32 at = 0;
     u32 magnitude = value < 0 ? (u32)-value : (u32)value;
 
-    if (!lom_draw_menu_hd())
+    if (!lom_draw_text_hd())
     {
         return field_draw_number(ot, prim, value, color, position, flags);
     }
