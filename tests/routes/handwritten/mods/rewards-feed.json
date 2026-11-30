@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "mods-rewards-feed",
+  "description": "With the Skip the results window and battle_rewards_feed switches on, what the party picks up in a fight should come up in the bottom right corner and fade, with no results screens",
+  "start": {
+    "save": "../saves/home-bedroom-new-game.json"
+  },
+  "steps": [
+    {
+      "switch": {
+        "name": "skip_battle_results",
+        "on": true
+      }
+    },
+    {
+      "switch": {
+        "name": "battle_rewards_feed",
+        "on": true
+      }
+    },
+    {
+      "experience": 9999999,
+      "note": "strong enough to win quickly"
+    },
+    {
+      "enter": {
+        "scene": 420
+      },
+      "note": "RUI_B000"
+    },
+    {
+      "checkpoint": "entered"
+    },
+    {
+      "walk_to": {
+        "x": 752,
+        "z": -1
+      },
+      "note": "into battle zone 0"
+    },
+    {
+      "fight": 900
+    },
+    {
+      "checkpoint": "fought"
+    },
+    {
+      "wait": 150,
+      "note": "long enough for the feed's rows to fade"
+    },
+    {
+      "checkpoint": "faded"
+    }
+  ]
+}

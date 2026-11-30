@@ -5,7 +5,9 @@
 #include "lom_native_input.h"
 #include "lom_native_sound.h"
 #include "lom_native_gpu_packets.h"
+#include "lom_native_reward_feed.h"
 #include "lom_native_switches.h"
+#include "lom_native_widescreen.h"
 
 #include "../internal/field_ability_progression.h"
 #include "../internal/field_actor_runtime.h"
@@ -514,6 +516,10 @@ static POLY_FT4* field_draw_timed_panel_image(POLY_FT4* prim, OT_TYPE* ordering_
 extern FieldActorText g_field_actor_texts[FIELD_ACTOR_TEXT_COUNT];
 static void field_draw_actor_text(FieldRenderHalf* render, FieldActorText* text);
 static void* field_draw_tinted_text(SPRT* sprite_cursor, OT_TYPE* ordering_table, u8* text, s32 text_color, s32 x, s32 y, s32 alignment, s32 color);
+static s32 field_reward_feed_shown(void);
+static void field_draw_reward_feed(FieldRenderHalf* render);
+static POLY_FT4* field_draw_animated_icon(OT_TYPE* ordering_table, POLY_FT4* prim, s32 x, s32 y, s32 wide);
+static void* field_draw_animated_marker(OT_TYPE* ordering_table, POLY_FT4* prim, s32 x, s32 y);
 
 /**
  * @brief Clear the countdown of every actor text.
@@ -604,11 +610,15 @@ s32 field_actor_text_pending(void)
  * @brief Draw and count down the actor texts, or clear them while a text session runs.
  * @param render Render half receiving the text primitives.
  * @note The previous active count controls window cleanup on the next frame.
+ * @note Native: the reward feed (battle_rewards_feed) is drawn here too, in
+ *       the same pass over the text cache, since a second pass in the frame
+ *       would write over the actor texts' letters. A text session pauses it.
  */
 void field_update_actor_texts(FieldRenderHalf* render)
 {
     s32 i;
     s32 active_count;
+    s32 feed_count;
 
     active_count = 0;
 
@@ -633,7 +643,9 @@ void field_update_actor_texts(FieldRenderHalf* render)
         }
     }
 
-    if (active_count != 0)
+    feed_count = field_reward_feed_shown();
+
+    if (active_count != 0 || feed_count != 0)
     {
         field_text_reset_scratch();
 
@@ -646,6 +658,11 @@ void field_update_actor_texts(FieldRenderHalf* render)
             }
         }
 
+        if (feed_count != 0)
+        {
+            field_draw_reward_feed(render);
+        }
+
         field_text_upload_immediate_cache();
     }
     else if (g_field_actor_text_count != 0)
@@ -653,7 +670,259 @@ void field_update_actor_texts(FieldRenderHalf* render)
         field_text_reset_windows();
     }
 
-    g_field_actor_text_count = active_count;
+    g_field_actor_text_count = active_count + feed_count;
+}
+
+#define FIELD_REWARD_FEED_RIGHT_MARGIN 8
+#define FIELD_REWARD_FEED_BOTTOM_MARGIN 6
+#define FIELD_REWARD_FEED_ICON_HALF_WIDTH 8
+#define FIELD_REWARD_FEED_ICON_GAP 4
+#define FIELD_REWARD_FEED_ROW_GAP 1
+#define FIELD_REWARD_FEED_TEXT_BYTES 96
+#define FIELD_REWARD_FEED_UI_TEXT(table, index) FIELD_TEXT_AT(table, (table)[(index) * 2], (table)[(index) * 2 + 1])
+#define FIELD_REWARD_FEED_CRYSTAL_WIDTH 8
+#define FIELD_REWARD_FEED_CRYSTAL_HEIGHT 16
+#define FIELD_REWARD_FEED_COIN_CENTER 3
+#define FIELD_REWARD_FEED_COIN_HEIGHT 16
+#define FIELD_REWARD_FEED_SACK_U 33
+#define FIELD_REWARD_FEED_SACK_V 145
+#define FIELD_REWARD_FEED_SACK_WIDTH 22
+#define FIELD_REWARD_FEED_SACK_HEIGHT 22
+#define FIELD_REWARD_FEED_SACK_CLUT lom_gpu_clut(128, 490)
+#define FIELD_REWARD_FEED_SACK_SIZE 16
+
+/**
+ * @brief Move the reward feed on a frame, when it can be drawn this frame.
+ * @return How many of its rows to draw, 0 while something else has the
+ *         screen's text (a window, menu or prompt), which keeps the feed
+ *         where it is until that's gone.
+ * @note Native: the feed is the port's, for the battle_rewards_feed switch.
+ */
+static s32 field_reward_feed_shown(void)
+{
+    if (!lom_native_switch(LOM_SWITCH_BATTLE_REWARDS_FEED))
+    {
+        lom_reward_feed_clear();
+        return 0;
+    }
+
+    if (lom_reward_feed_visible() == 0 || g_field_dialog_screen_mode != 0 || g_field_modal_state != 0 || g_field_timed_panel_active != 0 ||
+        g_field_item_drop_menu_open != 0 || g_field_ring_menu_state != 0 || g_field_return_to_title_prompt_state != 0 || g_field_gover_load_countdown != 0)
+    {
+        return 0;
+    }
+
+    return lom_reward_feed_advance();
+}
+
+/**
+ * @brief Add a string to the end of a reward feed line, when it fits.
+ * @param line The line.
+ * @param length Its length so far.
+ * @param text What to add, in the game's encoding.
+ * @return The new length.
+ * @note Native: the feed is the port's. The string's length is the game's own
+ *       (field_name_byte_length), since a two-byte glyph's second byte can be
+ *       0, as the Japanese plus sign's is.
+ */
+static s32 field_reward_feed_append(u8* line, s32 length, const u8* text)
+{
+    s32 count;
+
+    count = field_name_byte_length((u8*)text);
+
+    if (length + count < FIELD_REWARD_FEED_TEXT_BYTES)
+    {
+        memcpy(line + length, text, count);
+        length += count;
+    }
+
+    line[length] = 0;
+    return length;
+}
+
+/**
+ * @brief Add a space to a reward feed line, on the North American version.
+ * @param line The line.
+ * @param length Its length so far.
+ * @param table The FIELD UI text table.
+ * @return The new length.
+ * @note Native: the feed is the port's. The Japanese table has "の" where the
+ *       North American one has its space, so the Japanese line has none.
+ */
+static s32 field_reward_feed_append_space(u8* line, s32 length, u8* table)
+{
+#if defined(VERSION_JP)
+    return length;
+#else
+    return field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_SPACE));
+#endif
+}
+
+/**
+ * @brief Dim an icon the reward feed drew, for a row fading in or out: the
+ *        icon page's additive blending at a lower brightness, as the text.
+ * @param prim The icon.
+ * @param brightness The row's brightness, out of LOM_REWARD_FEED_FULL.
+ * @note Native: the feed is the port's, for the battle_rewards_feed switch.
+ */
+static void field_dim_reward_feed_icon(POLY_FT4* prim, s32 brightness)
+{
+    if (brightness < LOM_REWARD_FEED_FULL)
+    {
+        lom_gpu_set_rgb0(prim, brightness, brightness, brightness);
+        lom_gpu_set_semi_trans(prim, 1);
+    }
+}
+
+/**
+ * @brief How tall a reward feed row's icon is.
+ * @param kind What the row is for.
+ * @return The height in pixels.
+ * @note Native: the feed is the port's, for the battle_rewards_feed switch.
+ */
+static s32 field_reward_feed_icon_height(LomRewardFeedKind kind)
+{
+    switch (kind)
+    {
+    case LOM_REWARD_FEED_EXPERIENCE:
+        return FIELD_REWARD_FEED_CRYSTAL_HEIGHT;
+    case LOM_REWARD_FEED_LUCRE:
+        return FIELD_REWARD_FEED_COIN_HEIGHT;
+    default:
+        return FIELD_REWARD_FEED_SACK_SIZE;
+    }
+}
+
+/**
+ * @brief Draw a reward feed row's icon, the pickup it came from: the small
+ *        experience crystal, the spinning coin, or the item sack, all from
+ *        the results window's icon page and animated as it does. The sack is
+ *        drawn 16 pixels square, from 22, to be the others' height.
+ * @param ot Ordering table entry.
+ * @param prim Primitive buffer.
+ * @param kind What the row is for.
+ * @param center_x Middle of the icon column.
+ * @param top Top of the icon.
+ * @param brightness The row's brightness.
+ * @return Buffer address after the icon.
+ * @note Native: the feed is the port's, for the battle_rewards_feed switch.
+ *       The coin's frames sit FIELD_REWARD_FEED_COIN_CENTER right of where
+ *       it's drawn, whichever way it's turned. The sack takes the palette
+ *       next to the icons' one, the cream and gold an item drop has on the
+ *       ground.
+ */
+static void* field_draw_reward_feed_icon(OT_TYPE* ot, POLY_FT4* prim, LomRewardFeedKind kind, s32 center_x, s32 top, s32 brightness)
+{
+    void* next;
+
+    switch (kind)
+    {
+    case LOM_REWARD_FEED_EXPERIENCE:
+        next = field_draw_animated_icon(ot, prim, center_x - FIELD_REWARD_FEED_CRYSTAL_WIDTH / 2, top, 0);
+        break;
+    case LOM_REWARD_FEED_LUCRE:
+        next = field_draw_animated_marker(ot, prim, center_x - FIELD_REWARD_FEED_COIN_CENTER, top);
+        break;
+    default:
+        SET_BGR0_PACKED(prim, GPU_TINT_NEUTRAL);
+        lom_gpu_init_poly_ft4(prim);
+        prim->x0 = prim->x2 = center_x - FIELD_REWARD_FEED_SACK_SIZE / 2;
+        prim->x1 = prim->x3 = prim->x0 + FIELD_REWARD_FEED_SACK_SIZE;
+        prim->y0 = prim->y1 = top;
+        prim->y2 = prim->y3 = top + FIELD_REWARD_FEED_SACK_SIZE;
+        prim->u0 = prim->u2 = FIELD_REWARD_FEED_SACK_U;
+        prim->u1 = prim->u3 = FIELD_REWARD_FEED_SACK_U + FIELD_REWARD_FEED_SACK_WIDTH;
+        prim->v0 = prim->v1 = FIELD_REWARD_FEED_SACK_V;
+        prim->v2 = prim->v3 = FIELD_REWARD_FEED_SACK_V + FIELD_REWARD_FEED_SACK_HEIGHT;
+        prim->clut = FIELD_REWARD_FEED_SACK_CLUT;
+        prim->tpage = FIELD_RESULTS_ICON_TPAGE;
+        lom_gpu_link(ot, prim);
+        next = prim + 1;
+        break;
+    }
+
+    field_dim_reward_feed_icon(prim, brightness);
+    return next;
+}
+
+/**
+ * @brief Draw the reward feed's rows in the bottom right corner, the newest
+ *        at the bottom: a column of icons centered at the edge, and the
+ *        amount, or the item's name, in the game's lettering beside each,
+ *        their right edges lined up.
+ * @param render Render half receiving the primitives.
+ * @note Native: the feed is the port's, for the battle_rewards_feed switch.
+ *       "+120" by a crystal, "+60" by a coin, an item's name by a sack, with
+ *       "X 2" after it once there are two. The name is the Remaster's, with
+ *       its text on, looked up before the count is added, since the lookup
+ *       goes by the whole line. Each row is as tall as its icon,
+ *       with the text in the middle of it. The words are the results
+ *       window's own, so they're in the disc's language, or the Remaster's
+ *       with its text on.
+ */
+static void field_draw_reward_feed(FieldRenderHalf* render)
+{
+    LomRewardFeedRow row;
+    u8 line[FIELD_REWARD_FEED_TEXT_BYTES];
+    u8 number[64];
+    u8* table;
+    OT_TYPE* ot;
+    s32 count;
+    s32 length;
+    s32 i;
+    s32 center_x;
+    s32 bottom;
+    s32 height;
+    s32 top;
+    s32 x;
+
+    table = g_field_ui_text_table;
+    ot = &render->ordering_table[FIELD_TEXT_OT_DEPTH];
+    count = lom_reward_feed_visible();
+    center_x = SCREEN_WIDTH + lom_native_widescreen_margin() - FIELD_REWARD_FEED_RIGHT_MARGIN - FIELD_REWARD_FEED_ICON_HALF_WIDTH;
+    bottom = VRAM_DRAW_HEIGHT - FIELD_REWARD_FEED_BOTTOM_MARGIN;
+
+    for (i = count - 1; i >= 0; i--)
+    {
+        if (!lom_reward_feed_row(i, &row))
+        {
+            continue;
+        }
+
+        length = 0;
+        line[0] = 0;
+
+        if (row.kind == LOM_REWARD_FEED_ITEM)
+        {
+            length = field_reward_feed_append(line, length, lom_native_text_item_name(row.text));
+
+            if (row.amount > 1)
+            {
+                field_format_number(number, row.amount, 0);
+                length = field_reward_feed_append_space(line, length, table);
+                length = field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_TIMES));
+                length = field_reward_feed_append_space(line, length, table);
+                length = field_reward_feed_append(line, length, number);
+            }
+        }
+        else
+        {
+            field_format_number(number, row.amount, 0);
+            length = field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_PLUS));
+            length = field_reward_feed_append(line, length, number);
+        }
+
+        height = field_reward_feed_icon_height(row.kind);
+        top = bottom - height;
+        x = center_x + row.slide;
+        render->primitive_cursor = field_draw_reward_feed_icon(ot, (POLY_FT4*)render->primitive_cursor, row.kind, x, top, row.brightness);
+        render->primitive_cursor =
+            field_draw_tinted_text((SPRT*)render->primitive_cursor, ot, line, FIELD_TEXT_COLOR_NORMAL,
+                                   x - FIELD_REWARD_FEED_ICON_HALF_WIDTH - FIELD_REWARD_FEED_ICON_GAP, top + (height - FIELD_TEXT_LINE_HEIGHT) / 2,
+                                   FIELD_TEXT_ALIGN_RIGHT, row.brightness >= LOM_REWARD_FEED_FULL ? FIELD_TEXT_TINT_NEUTRAL : row.brightness);
+        bottom = top - FIELD_REWARD_FEED_ROW_GAP;
+    }
 }
 
 /**
@@ -695,10 +964,14 @@ static void field_draw_actor_text(FieldRenderHalf* render, FieldActorText* text)
  * @param alignment Horizontal alignment mode for the generated glyphs.
  * @param color Tint level, or FIELD_TEXT_TINT_NEUTRAL for the neutral tint.
  * @return Primitive-buffer cursor immediately after the generated draw commands.
+ * @note Native: right-aligned text ends at @p x itself, not at the end of the
+ *       sprites, which can be up to 3 pixels wider. Only the reward feed
+ *       right-aligns with it.
  */
 static void* field_draw_tinted_text(SPRT* sprite_cursor, OT_TYPE* ordering_table, u8* text, s32 text_color, s32 x, s32 y, s32 alignment, s32 color)
 {
     s32 n, count, i, acc;
+    s32 text_width;
     SPRT* sprite;
     DR_TPAGE* tpage;
 
@@ -707,7 +980,7 @@ static void* field_draw_tinted_text(SPRT* sprite_cursor, OT_TYPE* ordering_table
         return sprite_cursor;
     }
 
-    n = field_text_build_sprites(sprite_cursor, text, text_color);
+    n = field_text_build_measured_sprites(sprite_cursor, text, text_color, &text_width);
     count = n;
 
     if (alignment != FIELD_TEXT_ALIGN_RIGHT)
@@ -724,12 +997,7 @@ static void* field_draw_tinted_text(SPRT* sprite_cursor, OT_TYPE* ordering_table
     }
     else
     {
-        sprite = sprite_cursor;
-
-        for (i = 0; i < count; i++)
-        {
-            x -= sprite[i].w;
-        }
+        x -= text_width;
     }
 
     acc = 0;

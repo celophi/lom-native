@@ -24,6 +24,7 @@ void field_rebuild_party_actions(s32 refresh_only);
 void field_update_modal(struct FieldRenderHalf* render);
 void field_begin_duel_intro(void);
 void field_begin_duel_result(void);
+s32 field_name_byte_length(u8* name);
 
 extern s32 g_field_menu_locked;
 

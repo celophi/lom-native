@@ -57,6 +57,7 @@ void field_text_init(void);
 void field_text_reset_windows(void);
 void field_text_reset_scratch(void);
 s32 field_text_build_sprites(SPRT* prim, u8* text, s32 text_style);
+s32 field_text_build_measured_sprites(SPRT* prim, u8* text, s32 text_style, s32* text_width);
 void field_text_open_packed_window(s32 window_index);
 void field_text_open_fixed_window(s32 window_index);
 void field_text_update(u8** packet_cursor, FieldOrderingTags* ot, s32 draw_count);

@@ -24,6 +24,7 @@ static const SwitchInfo s_switches[LOM_SWITCH_COUNT] = {
     [LOM_SWITCH_WIN_BOSS_BATTLES] = {"win_boss_battles", 11},
     [LOM_SWITCH_QUICK_ROOM_CHANGES] = {"quick_room_changes", 12},
     [LOM_SWITCH_GET_UP_WITH_QUARTER_HP] = {"get_up_with_quarter_hp", 13},
+    [LOM_SWITCH_BATTLE_REWARDS_FEED] = {"battle_rewards_feed", 14},
 };
 
 static unsigned char s_setting[LOM_SWITCH_COUNT];

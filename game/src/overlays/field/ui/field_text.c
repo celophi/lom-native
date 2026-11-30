@@ -1922,14 +1922,19 @@ void field_text_reset_scratch(void)
 }
 
 /**
- * @brief Typeset a string and describe its cached spans as sprite primitives.
+ * @brief Typeset a string and describe its cached spans as sprite primitives,
+ *        saying how wide the text itself is.
  * @param prim Output sprite array.
  * @param text Text to typeset.
  * @param text_style Text palette/style selector; only the low 16 bits are used.
+ * @param text_width Set to the text's width in pixels, or NULL. The sprites
+ *        are wider, by up to 3, since they cover whole 4-pixel words.
  * @return Number of sprite spans written.
  * @note JP does not set last_was_break (and has no glyph cursor to clear).
+ * @note Native: the width is the port's, so the reward feed can line text up
+ *       on its right edge.
  */
-s32 field_text_build_sprites(SPRT* prim, u8* text, s32 text_style)
+s32 field_text_build_measured_sprites(SPRT* prim, u8* text, s32 text_style, s32* text_width)
 {
     u16 style = text_style;
     text = (u8*)lom_native_text_item_name(text);
@@ -1966,6 +1971,12 @@ s32 field_text_build_sprites(SPRT* prim, u8* text, s32 text_style)
 
     field_text_typeset(state, 0);
     tex_u = start_x;
+
+    if (text_width != NULL)
+    {
+        *text_width = state->width - state->remaining_width - start_x;
+    }
+
     state->remaining_width = state->remaining_width & 0xFFFC;
     end_x = state->width - state->remaining_width;
     tex_v = 0;
@@ -2010,6 +2021,19 @@ s32 field_text_build_sprites(SPRT* prim, u8* text, s32 text_style)
     }
 
     return count;
+}
+
+/**
+ * @brief Typeset a string and describe its cached spans as sprite primitives.
+ * @param prim Output sprite array.
+ * @param text Text to typeset.
+ * @param text_style Text palette/style selector; only the low 16 bits are used.
+ * @return Number of sprite spans written.
+ * @note JP does not set last_was_break (and has no glyph cursor to clear).
+ */
+s32 field_text_build_sprites(SPRT* prim, u8* text, s32 text_style)
+{
+    return field_text_build_measured_sprites(prim, text, text_style, NULL);
 }
 
 /**

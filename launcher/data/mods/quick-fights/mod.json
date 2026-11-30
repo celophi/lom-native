@@ -1,16 +1,39 @@
 {
   "id": "quick-fights",
   "name": "Quick fights",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "celophi",
   "description": "Skip the results window after a fight. It still opens when someone learns an ability or technique.",
   "game": [
     "SLUS-01013",
     "SLPS-02170"
   ],
-  "api": 3,
+  "api": 4,
   "in_game_toggle": true,
   "switches": {
     "skip_battle_results": true
-  }
+  },
+  "options": [
+    {
+      "id": "rewards",
+      "name": "What you got",
+      "description": "How you see the experience, lucre and items from a fight without the results window.",
+      "default": "hidden",
+      "choices": [
+        {
+          "id": "hidden",
+          "name": "Don't show it",
+          "description": "Nothing comes up. What you got is in the menu."
+        },
+        {
+          "id": "corner",
+          "name": "In the corner",
+          "description": "Each thing comes up in the bottom right corner as you pick it up, and fades away after a few seconds.",
+          "switches": {
+            "battle_rewards_feed": true
+          }
+        }
+      ]
+    }
+  ]
 }
