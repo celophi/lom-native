@@ -45,7 +45,7 @@ If you also own the Legend of Mana Remaster on Steam, the game can use parts of 
 The launcher's Mods button lists your mods, and you turn each one on or off there. A few come with it, turned off:
 
 - Always run, so you hold the button to walk instead
-- Quick fights, which skips the results window after a fight
+- Quick fights, which skips the results window after a fight, and can show what you picked up in the corner instead
 - No natural healing, for a harder game
 - Skip movies
 - Skip or win battles, which skips regular fights or wins them as soon as they start, and wins boss fights too if you like, for following just the story

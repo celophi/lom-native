@@ -716,21 +716,47 @@ static s32 field_reward_feed_shown(void)
 }
 
 /**
- * @brief Add a string to the end of a reward feed line, as far as it fits.
+ * @brief Add a string to the end of a reward feed line, when it fits.
  * @param line The line.
  * @param length Its length so far.
- * @param text What to add.
+ * @param text What to add, in the game's encoding.
  * @return The new length.
+ * @note Native: the feed is the port's. The string's length is the game's own
+ *       (field_name_byte_length), since a two-byte glyph's second byte can be
+ *       0, as the Japanese plus sign's is.
  */
 static s32 field_reward_feed_append(u8* line, s32 length, const u8* text)
 {
-    while (*text != 0 && length < FIELD_REWARD_FEED_TEXT_BYTES - 1)
+    s32 count;
+
+    count = field_name_byte_length((u8*)text);
+
+    if (length + count < FIELD_REWARD_FEED_TEXT_BYTES)
     {
-        line[length++] = *text++;
+        memcpy(line + length, text, count);
+        length += count;
     }
 
     line[length] = 0;
     return length;
+}
+
+/**
+ * @brief Add a space to a reward feed line, on the North American version.
+ * @param line The line.
+ * @param length Its length so far.
+ * @param table The FIELD UI text table.
+ * @return The new length.
+ * @note Native: the feed is the port's. The Japanese table has "の" where the
+ *       North American one has its space, so the Japanese line has none.
+ */
+static s32 field_reward_feed_append_space(u8* line, s32 length, u8* table)
+{
+#if defined(VERSION_JP)
+    return length;
+#else
+    return field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_SPACE));
+#endif
 }
 
 /**
@@ -828,7 +854,9 @@ static void* field_draw_reward_feed_icon(OT_TYPE* ot, POLY_FT4* prim, LomRewardF
  * @param render Render half receiving the primitives.
  * @note Native: the feed is the port's, for the battle_rewards_feed switch.
  *       "+120" by a crystal, "+60" by a coin, an item's name by a sack, with
- *       "X 2" after it once there are two. Each row is as tall as its icon,
+ *       "X 2" after it once there are two. The name is the Remaster's, with
+ *       its text on, looked up before the count is added, since the lookup
+ *       goes by the whole line. Each row is as tall as its icon,
  *       with the text in the middle of it. The words are the results
  *       window's own, so they're in the disc's language, or the Remaster's
  *       with its text on.
@@ -867,14 +895,14 @@ static void field_draw_reward_feed(FieldRenderHalf* render)
 
         if (row.kind == LOM_REWARD_FEED_ITEM)
         {
-            length = field_reward_feed_append(line, length, row.text);
+            length = field_reward_feed_append(line, length, lom_native_text_item_name(row.text));
 
             if (row.amount > 1)
             {
                 field_format_number(number, row.amount, 0);
-                length = field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_SPACE));
+                length = field_reward_feed_append_space(line, length, table);
                 length = field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_TIMES));
-                length = field_reward_feed_append(line, length, FIELD_REWARD_FEED_UI_TEXT(table, FIELD_UI_TEXT_SPACE));
+                length = field_reward_feed_append_space(line, length, table);
                 length = field_reward_feed_append(line, length, number);
             }
         }
