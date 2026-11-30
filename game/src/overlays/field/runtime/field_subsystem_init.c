@@ -1,4 +1,5 @@
 #include "common.h"
+#include "lom_native_reward_feed.h"
 #include "lom_native_sound.h"
 
 #include "../internal/field_actor.h"
@@ -65,6 +66,7 @@ void field_initialize_subsystems(FieldRenderHalf* render_context)
     field_load_actor_sequence_data();
     g_field_actor_text_count = 0;
     field_clear_actor_texts();
+    lom_reward_feed_clear();
     g_field_ring_menu_state = 0;
     g_field_gover_load_countdown = 0;
     g_field_dialog_screen_mode = 0;

@@ -229,7 +229,7 @@ lom_add_test(NAME spu-completion TIER 0 NO_HEADLESS TIMEOUT 60 LABELS spu sdk
 lom_add_test(NAME root-counter TIER 0 NO_HEADLESS TIMEOUT 60 LABELS sdk audio
     COMMAND lom-root-counter-test)
 
-foreach(target IN ITEMS lom-sdk-abi-test lom-upstream-test lom-psyz-test lom-random-test lom-card-integration
+foreach(target IN ITEMS lom-sdk-abi-test lom-upstream-test lom-psyz-test lom-random-test lom-reward-feed-test lom-card-integration
         lom-field-collision-component lom-field-resources-component lom-field-actor-component
         lom-field-party-component lom-field-golem-party-component lom-field-actions-component
         lom-field-slots-component lom-field-heap-component lom-field-services-component lom-akao-mmio-retrigger-test

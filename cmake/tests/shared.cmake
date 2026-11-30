@@ -32,6 +32,9 @@ target_include_directories(lom-upstream-test PRIVATE ${LOM_DECOMP_DIR}/include)
 add_executable(lom-random-test tests/unit/random_test.c src/core/random_native.c)
 target_include_directories(lom-random-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
+add_executable(lom-reward-feed-test tests/unit/reward_feed_test.c src/field/field_reward_feed.c)
+target_include_directories(lom-reward-feed-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
 if(UNIX OR WIN32)
     add_executable(lom-movie-decoder-integration
         tests/integration/movie_decoder_integration.c
