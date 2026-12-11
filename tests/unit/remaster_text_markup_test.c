@@ -5,11 +5,48 @@
 
 #include "../support/lom_check.h"
 
+#define PS1_NEWLINE "\x01"
+#define PS1_WAIT_NEWLINE "\x02"
+#define PS1_WAIT_CLEAR "\x03"
+#define PS1_CLEAR "\x04"
+#define PS1_WAIT "\x05"
+#define PS1_FINISH "\x06"
+#define PS1_CHOICE "\x07"
+#define PS1_TWO_SPACES "\x08"
+#define PS1_GAP(width) "\x0B" width
+#define PS1_SHORT_DELAY "\x0C"
+#define PS1_DELAY(length) "\x0D" length
+#define PS1_FIELD(which) "\x0E" which
+#define PS1_NAME_0 PS1_FIELD("\x00")
+#define PS1_WEEKDAY PS1_FIELD("\x0C")
+#define PS1_NPC PS1_FIELD("\x0E")
+#define PS1_HERO PS1_FIELD("\x0F")
+#define PS1_NUMBER "\x0F"
+#define PS1_COLOR(color) "\x10" color
+#define PS1_DEFAULT_COLOR "\x11"
+#define PS1_INDENT "\x13"
+#define PS1_OPEN_QUOTE "\x7F"
+#define PS1_CROSS "\xE1"
+
+#define PS1_RUN_22 "\x16"
+#define PS1_RUN_AFTER_31(number) "\x1F" number
+#define PS1_SPACE_AND_RUN_AFTER_31(number) "\x12\x00" number
+
+#define FONT_SIZE 0x1600
+#define FONT_RUN_TABLE 0x1558
+#define FONT_RUN_LETTERS 0x1580
+
+#define READS_AS(ps1, markup) reads_as(ps1, sizeof(ps1), markup)
+#define FINISHED_READS_AS(ps1, markup) reads_as(ps1, sizeof(ps1) - 1, markup)
+
 /**
- * @brief Turn PS1 text into markup, check the markup is what's expected, and that it turns back into the same text.
- * @param ps1 The text, up to and including its end code.
- * @param length Its length.
- * @param expected The markup it should be.
+ * @brief Turn PS1 text into the Remaster's markup, check it's the markup expected, and check it turns back into the
+ *        same PS1 bytes. Use it through READS_AS, which counts the text's length: the zero C ends a string with is the
+ *        PS1's end code, so it's part of the text. Text whose last code is the finish has no end code, so it goes
+ *        through FINISHED_READS_AS, which leaves the zero out.
+ * @param ps1 The PS1 text, written with the PS1_ names above.
+ * @param length Its length, end code included.
+ * @param expected The markup it should read as.
  */
 static void reads_as(const char* ps1, size_t length, const char* expected)
 {
@@ -23,124 +60,175 @@ static void reads_as(const char* ps1, size_t length, const char* expected)
     }
 
     CHECK(n == (int)strlen(expected) && strcmp(markup, expected) == 0);
-    CHECK(remaster_text_convert(markup, back, sizeof(back)) == (int)length && memcmp(back, ps1, length) == 0);
+
+    const int written = remaster_text_convert(markup, back, sizeof(back));
+
+    if (written != (int)length || memcmp(back, ps1, length) != 0)
+    {
+        fprintf(stderr, "\"%s\" turned back into different bytes:", markup);
+
+        for (int i = 0; i < written; ++i)
+        {
+            fprintf(stderr, " %02X", back[i]);
+        }
+
+        fprintf(stderr, "\n");
+    }
+
+    CHECK(written == (int)length && memcmp(back, ps1, length) == 0);
 }
 
 /**
- * @brief Check plain letters stay as they are, and a newline is a line break unless a mark next to it ends the line,
- *        when it's an arrow, the marks then followed by a line break that's only for reading.
+ * @brief Plain letters stay as they are, and the PS1's new line is a line break.
  */
-static void letters_and_line_breaks_read_as_themselves(void)
+static void letters_and_new_lines(void)
 {
-    reads_as("Hello", 6, "Hello");
-    reads_as("a\x01"
-             "b",
-             4, "a\nb");
-    reads_as("a\x03"
-             "b",
-             4, "a▲\nb");
-    reads_as("a\x01\x03", 4, "a↓\n▲");
-    reads_as("a\x01\x01"
-             "b",
-             5, "a↓\n↓\nb");
-    reads_as("\x01"
-             "a",
-             3, "\na");
-    reads_as("a\x01", 3, "a↓");
+    READS_AS("Hello", "Hello");
+    READS_AS("a" PS1_NEWLINE "b", "a\nb");
+    READS_AS(PS1_NEWLINE "a", "\na");
 }
 
 /**
- * @brief Check the codes the Remaster's markup has a mark, tag or field for are written that way.
+ * @brief The Remaster puts a line break after a mark that ends the line, like ▲, only to make its files easier to read.
+ *        So a real new line next to one of those, or at the very end, is written as ↓, so it isn't lost.
  */
-static void codes_read_as_marks_tags_and_fields(void)
+static void a_new_line_next_to_a_mark_is_an_arrow(void)
 {
-    reads_as("\x07Yes\x01\x07No", 9, "◎Yes\n◎No");
-    reads_as("\x0E\x00!", 4, "【名前０】!");
-    reads_as("\x0E\x0F\x0E\x0C\x0E\x0E", 7, "【主人公】【曜日】【ＮＰＣ】");
-    reads_as("\x0F Lucre", 8, "【数字】 Lucre");
-    reads_as("\x10\x03red\x11", 7, "<color_3>red<color_clear>");
-    reads_as("\x0D\x32\x0C\x05\x13", 6, "☆2★●∀");
-    reads_as("\x0B\x05x", 4, "<SPACE_H_5>x");
-    reads_as("\x7F"
-             "Hi\"\xE1",
-             6, "“Hi\"×");
-    reads_as("Bye\x06", 4, "Bye◆");
-    reads_as("a\x02"
-             "b\x04"
-             "c",
-             6, "a▽\nb■\nc");
+    READS_AS("a" PS1_WAIT_CLEAR "b", "a▲\nb");
+    READS_AS("a" PS1_NEWLINE PS1_WAIT_CLEAR, "a↓\n▲");
+    READS_AS("a" PS1_NEWLINE PS1_NEWLINE "b", "a↓\n↓\nb");
+    READS_AS("a" PS1_NEWLINE, "a↓");
 }
 
 /**
- * @brief Check what has no markup of its own, or would read as markup, is written as <ps1_XX>, arguments and all.
+ * @brief The codes that wait for a button, clear the box, pause or offer a choice read as the Remaster's marks.
  */
-static void the_rest_reads_as_raw_bytes(void)
+static void codes_read_as_marks(void)
 {
-    reads_as("\x08x", 3, "<ps1_08>x");
-    reads_as("\x0B\x03", 3, "<ps1_0B><ps1_03>");
-    reads_as("\x0D\x07", 3, "<ps1_0D><ps1_07>");
-    reads_as("\x0E\x09", 3, "<ps1_0E><ps1_09>");
-    reads_as("a<b_{c}", 8, "a<ps1_3C>b<ps1_5F><ps1_7B>c<ps1_7D>");
-    reads_as("~\x07"
-             "x",
-             4, "<ps1_7E>◎x");
-    reads_as("[ps4]", 6, "<ps1_5B>ps4]");
-    reads_as("\x98\x90", 3, "<ps1_98><ps1_90>");
+    READS_AS(PS1_CHOICE "Yes" PS1_NEWLINE PS1_CHOICE "No", "◎Yes\n◎No");
+    READS_AS("a" PS1_WAIT_NEWLINE "b" PS1_CLEAR "c", "a▽\nb■\nc");
+    READS_AS(PS1_DELAY("\x32") PS1_SHORT_DELAY PS1_WAIT PS1_INDENT, "☆2★●∀");
 }
 
 /**
- * @brief Check a code whose argument is the byte of the finish code still ends with the end code, which a string ends
- *        without only when its last code is the finish.
+ * @brief The names the game fills in read as the Remaster's 【】 fields, which are in Japanese in every language.
  */
-static void an_argument_of_six_is_not_the_finish(void)
+static void names_read_as_fields(void)
 {
-    reads_as("\x10\x06", 3, "<color_6>");
-    reads_as("x\x0B\x06", 4, "x<SPACE_H_6>");
+    READS_AS(PS1_NAME_0 "!", "【名前０】!");
+    READS_AS(PS1_HERO PS1_WEEKDAY PS1_NPC, "【主人公】【曜日】【ＮＰＣ】");
+    READS_AS(PS1_NUMBER " Lucre", "【数字】 Lucre");
 }
 
 /**
- * @brief Check text without an end code, or whose markup doesn't fit, isn't written.
+ * @brief Colors and gaps read as the Remaster's tags, and the disc's own quote and cross as those characters.
+ */
+static void colors_gaps_and_symbols(void)
+{
+    READS_AS(PS1_COLOR("\x03") "red" PS1_DEFAULT_COLOR, "<color_3>red<color_clear>");
+    READS_AS(PS1_GAP("\x05") "x", "<SPACE_H_5>x");
+    READS_AS(PS1_OPEN_QUOTE "Hi\"" PS1_CROSS, "“Hi\"×");
+}
+
+/**
+ * @brief A code the Remaster's markup has nothing for is written as <ps1_XX>, its number, and so is its argument.
+ *        That covers two spaces, a gap of 3, a delay that isn't a multiple of 25, a field with no name, and
+ *        bytes past the plain letters.
+ */
+static void codes_without_markup_are_written_as_numbers(void)
+{
+    READS_AS(PS1_TWO_SPACES "x", "<ps1_08>x");
+    READS_AS(PS1_GAP("\x03"), "<ps1_0B><ps1_03>");
+    READS_AS(PS1_DELAY("\x07"), "<ps1_0D><ps1_07>");
+    READS_AS(PS1_FIELD("\x09"), "<ps1_0E><ps1_09>");
+    READS_AS("\x98\x90", "<ps1_98><ps1_90>");
+}
+
+/**
+ * @brief A letter that would be read back as markup is written as <ps1_XX> too: < and { start tags, _ is in them,
+ *        ~ before ◎ means something else, and [ps4] is how the Remaster names a console.
+ */
+static void letters_that_look_like_markup_are_written_as_numbers(void)
+{
+    READS_AS("a<b_{c}", "a<ps1_3C>b<ps1_5F><ps1_7B>c<ps1_7D>");
+    READS_AS("~" PS1_CHOICE "x", "<ps1_7E>◎x");
+    READS_AS("[ps4]", "<ps1_5B>ps4]");
+}
+
+/**
+ * @brief The PS1's text ends with its end code, 0, unless its last code is the finish, 6, which ends it on its own. A
+ *        color or gap of 6 is an argument and not the finish, so that text still keeps its end code.
+ */
+static void text_ends_with_the_finish_or_an_end_code(void)
+{
+    FINISHED_READS_AS("Bye" PS1_FINISH, "Bye◆");
+    READS_AS(PS1_COLOR("\x06"), "<color_6>");
+    READS_AS("x" PS1_GAP("\x06"), "x<SPACE_H_6>");
+}
+
+/**
+ * @brief Text that has no end code, or whose markup doesn't fit where it's going, isn't written.
  */
 static void text_that_cannot_be_written_is_refused(void)
 {
     char markup[8];
-    const unsigned char endless[3] = {'a', 'b', 'c'};
-    const unsigned char long_text[] = "far too long";
+    const unsigned char no_end_code[3] = {'a', 'b', 'c'};
+    const unsigned char too_long[] = "far too long";
 
-    CHECK(remaster_text_markup(endless, endless + sizeof(endless), markup, sizeof(markup)) < 0);
-    CHECK(remaster_text_markup(long_text, long_text + sizeof(long_text), markup, sizeof(markup)) < 0);
+    CHECK(remaster_text_markup(no_end_code, no_end_code + sizeof(no_end_code), markup, sizeof(markup)) < 0);
+    CHECK(remaster_text_markup(too_long, too_long + sizeof(too_long), markup, sizeof(markup)) < 0);
 }
 
 /**
- * @brief Check the runs of letters the disc packs its text with are spelled out from the font, with code 18's space,
- *        and that other codes keep their arguments.
+ * @brief Put one of the runs of letters the North American disc packs its text with into a test font: the font has a
+ *        table of where each run's letters are, and the letters themselves, each run ending with a 0.
+ * @param font The font, FONT_SIZE bytes.
+ * @param run The run's number.
+ * @param at Where its letters go, from the start of the font's letters.
+ * @param letters Its letters.
  */
-static void runs_are_spelled_out_from_the_font(void)
+static void add_run(unsigned char* font, int run, int at, const char* letters)
 {
-    static unsigned char font[0x1600];
+    font[FONT_RUN_TABLE + run * 2] = (unsigned char)at;
+    font[FONT_RUN_TABLE + run * 2 + 1] = 0;
+    memcpy(font + FONT_RUN_LETTERS + at, letters, strlen(letters) + 1);
+}
+
+/**
+ * @brief The North American disc saves room by writing common runs of letters, like "in" and "le", as one code. Codes
+ *        20 to 30 are runs 20 to 30, code 31 and a byte are run 31 plus that byte, and code 18, a 0 and a byte are a
+ *        space and then the same run. Spelling them out from the font gives plain letters, and other codes, like a
+ *        color, keep their arguments. A run past the end of the font's table isn't spelled.
+ */
+static void runs_of_letters_are_spelled_out_from_the_font(void)
+{
+    static unsigned char font[FONT_SIZE];
     unsigned char out[64];
-    const unsigned char text[] = {'s', 0x16, 'g', 0x1F, 0x01, 0x12, 0x00, 0x01, 0x10, 0x1B, 'x', 0x00};
-    const unsigned char missing[] = {0x1F, 0x40, 0x00};
+    const char packed[] = "s" PS1_RUN_22 "g" PS1_RUN_AFTER_31("\x01") PS1_SPACE_AND_RUN_AFTER_31("\x01") PS1_COLOR("\x1B") "x";
+    const char spelled[] = "single le" PS1_COLOR("\x1B") "x";
+    const char run_95[] = PS1_RUN_AFTER_31("\x40");
 
     memset(font, 0, sizeof(font));
-    font[0x1558 + 0x16 * 2] = 0x50;
-    memcpy(font + 0x1580 + 0x50, "in", 3);
-    font[0x1558 + 32 * 2] = 0x60;
-    memcpy(font + 0x1580 + 0x60, "le", 3);
+    add_run(font, 22, 0x50, "in");
+    add_run(font, 32, 0x60, "le");
 
-    CHECK(remaster_text_spell_runs(font, sizeof(font), text, text + sizeof(text), out, sizeof(out)) == 0);
-    CHECK(memcmp(out, "single le\x10\x1Bx", 13) == 0);
-    CHECK(remaster_text_spell_runs(font, sizeof(font), missing, missing + sizeof(missing), out, sizeof(out)) != 0);
+    CHECK(remaster_text_spell_runs(font, sizeof(font), (const unsigned char*)packed, (const unsigned char*)packed + sizeof(packed), out, sizeof(out)) == 0);
+    CHECK(memcmp(out, spelled, sizeof(spelled)) == 0);
+    CHECK(remaster_text_spell_runs(font, sizeof(font), (const unsigned char*)run_95, (const unsigned char*)run_95 + sizeof(run_95), out, sizeof(out)) != 0);
 }
 
 int main(void)
 {
-    letters_and_line_breaks_read_as_themselves();
-    codes_read_as_marks_tags_and_fields();
-    the_rest_reads_as_raw_bytes();
-    an_argument_of_six_is_not_the_finish();
+    letters_and_new_lines();
+    a_new_line_next_to_a_mark_is_an_arrow();
+    codes_read_as_marks();
+    names_read_as_fields();
+    colors_gaps_and_symbols();
+    codes_without_markup_are_written_as_numbers();
+    letters_that_look_like_markup_are_written_as_numbers();
+    text_ends_with_the_finish_or_an_end_code();
     text_that_cannot_be_written_is_refused();
-    runs_are_spelled_out_from_the_font();
+    runs_of_letters_are_spelled_out_from_the_font();
     puts("remaster-text-markup: PS1 text reads as the Remaster's markup and turns back into the same bytes");
     return 0;
 }
