@@ -14,9 +14,7 @@ if(NOT TARGET lom_data)
     set(LOM_UNIT_LAYOUTS "${CMAKE_CURRENT_LIST_DIR}/../../tools/build")
     set(LOM_MOD_TABLES_INC "${LOM_EVENT_OPCODES_DIR}/mod_tables.inc")
     file(GLOB LOM_MOD_TABLES_INPUTS
-        "${LOM_GAME_CONFIG}/*/symbols/field_symbol_addrs.txt" "${LOM_GAME_CONFIG}/*/symbols/wmap_symbol_addrs.txt"
-        "${LOM_GAME_CONFIG}/*/symbols/cload_symbol_addrs.txt" "${LOM_GAME_CONFIG}/*/overlays/FIELD.BIN.yaml"
-        "${LOM_GAME_CONFIG}/*/overlays/WMAP.BIN.yaml" "${LOM_GAME_CONFIG}/*/overlays/CLOAD.BIN.yaml"
+        "${LOM_GAME_CONFIG}/*/symbols/*_symbol_addrs.txt" "${LOM_GAME_CONFIG}/*/overlays/*.BIN.yaml"
         "${LOM_UNIT_LAYOUTS}/unit_globals_layout*.txt")
     add_custom_command(OUTPUT "${LOM_MOD_TABLES_INC}"
         COMMAND ${Python3_EXECUTABLE} "${LOM_MOD_TABLES_GENERATOR}" "${LOM_MOD_TABLES_SPEC}" "${LOM_GAME_CONFIG}" "${LOM_UNIT_LAYOUTS}" "${LOM_MOD_TABLES_INC}"

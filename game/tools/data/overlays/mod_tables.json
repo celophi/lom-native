@@ -1,5 +1,5 @@
 {
-    "about": "What lom-native's mods can read from the game's overlays, by names chosen for mods. Each name points at a symbol in game/config/VERSION/symbols, so a symbol can be renamed without breaking a mod: tools/build/generate_mod_tables.py turns this into C for src/data with each symbol's offset in the unpacked overlay (its address minus the overlay's vram) on both discs, and fails the build when one is missing. A table's fields are laid out in order with their natural alignment, like the C struct. item_kinds cover the inventory item ids 0 to 255, following the game's own lists in GOSUB. spare_items are the ids the game never uses: on the US disc each repeats the name of the real item after it, or is dashes, and on the Japanese disc each has a placeholder name instead; no chest, drop or shop on either disc gives one. lands is MENU's text resource, a count of tables and each one's offset from its start; artifact_names and artifact_help are the tables with each land's artifact, by land. spare_lands have no artifact: its help is empty, or only the code 0x80 on the US disc or a wide space on the Japanese one, though some repeat a real artifact's name. text_chart is CLOAD's character chart, which the Japanese disc's text codes go through.",
+    "about": "What lom-native's mods can read from the game's overlays, by names chosen for mods. Each name points at a symbol in game/config/VERSION/symbols, so a symbol can be renamed without breaking a mod: tools/build/generate_mod_tables.py turns this into C for src/data with each symbol's offset in the unpacked overlay (its address minus the overlay's vram) on both discs, and fails the build when one is missing. A table's fields are laid out in order with their natural alignment, like the C struct. item_kinds cover the inventory item ids 0 to 255, following the game's own lists in GOSUB. spare_items are the ids the game never uses: on the US disc each repeats the name of the real item after it, or is dashes, and on the Japanese disc each has a placeholder name instead; no chest, drop or shop on either disc gives one. lands is MENU's text resource, a count of tables and each one's offset from its start; artifact_names and artifact_help are the tables with each land's artifact, by land. spare_lands have no artifact: its help is empty, or only the code 0x80 on the US disc or a wide space on the Japanese one, though some repeat a real artifact's name. text_chart is CLOAD's character chart, which the Japanese disc's text codes go through. text_resources are the text the game's words come from in each overlay, which a language pack replaces and lom --export-text writes out: a resource of tables (MENU, SHOP, GOSUB, ZUKAN), or one table on its own (FIELD's words, and the card screens' in CARDA, CLOAD, NIKI and ADDHERO, which are the same).",
     "tables": [
         {
             "name": "monster_levels",
@@ -48,5 +48,16 @@
         "chart": "g_glyph_single_byte_chart",
         "double_byte": "g_cload_double_byte_char_table",
         "end": "g_glyph_decimal_digits"
-    }
+    },
+    "text_resources": [
+        {"name": "menu", "overlay": "MENU", "symbol": "g_menu_state_data"},
+        {"name": "shop", "overlay": "SHOP", "symbol": "g_shop_text_archive"},
+        {"name": "gosub", "overlay": "GOSUB", "symbol": "g_gosub_text_archive"},
+        {"name": "field_ui", "overlay": "FIELD", "symbol": "g_field_ui_text_table"},
+        {"name": "card", "overlay": "CARDA", "symbol": "g_carda_text_checking_card"},
+        {"name": "card_cload", "overlay": "CLOAD", "symbol": "g_card_menu_text_table"},
+        {"name": "card_niki", "overlay": "NIKI", "symbol": "g_card_menu_text_table"},
+        {"name": "card_addhero", "overlay": "ADDHERO", "symbol": "g_card_menu_text_table"},
+        {"name": "zukan", "overlay": "ZUKAN", "symbol": "g_zukan_resource_archive"}
+    ]
 }

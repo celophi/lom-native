@@ -59,6 +59,8 @@ struct Preferences
 
     int text_language = 1;
 
+    std::string text_pack;
+
     std::map<std::string, std::string> mod_options;
 
     bool operator==(const Preferences& other) const
@@ -69,7 +71,7 @@ struct Preferences
                hd_world_map == other.hd_world_map && hd_menu == other.hd_menu && hd_saves == other.hd_saves && hd_hero_select == other.hd_hero_select &&
                hd_dialog == other.hd_dialog && hd_shop == other.hd_shop && hd_movies == other.hd_movies && remaster_music == other.remaster_music &&
                arranged_music == other.arranged_music && remaster_effects == other.remaster_effects && remaster_text == other.remaster_text &&
-               text_language == other.text_language && mod_options == other.mod_options;
+               text_language == other.text_language && text_pack == other.text_pack && mod_options == other.mod_options;
     }
 };
 

@@ -1,0 +1,15 @@
+{
+  "id": "es",
+  "name": "Es",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "description": "A test mod.",
+  "game": "SLUS-01013",
+  "api": 7,
+  "in_game_toggle": true,
+  "text": {
+    "file": "text/es.json",
+    "language": "es",
+    "name": "Español"
+  }
+}

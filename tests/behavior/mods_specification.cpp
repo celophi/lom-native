@@ -7,9 +7,11 @@
 #include "../../include/lom_native_notices.h"
 #include "../../include/lom_native_random.h"
 #include "../../include/lom_native_switches.h"
+#include "../../include/lom_native_text_pack.h"
 #include "../../src/mods/mod_files_provider.h"
 #include "../../src/mods/mod_manifest.h"
 #include "../../src/mods/mod_scripts.h"
+#include "../../src/mods/text_pack_file.h"
 #include "../../src/data/overlay_tables.h"
 
 #include <algorithm>
@@ -22,6 +24,7 @@
 #include <string>
 #include <vector>
 #include "../support/lom_check.h"
+#include "../support/mods/mod_files_provider_fake.h"
 #include "../support/platform/lom_test_posix.h"
 
 static std::string s_mods_root;
@@ -74,6 +77,11 @@ class KeepWrites : public lom::mods::ModFilesProvider
     bool write(const std::filesystem::path& path, const std::string& bytes) override
     {
         written[path.lexically_normal().generic_string()] = bytes;
+        return true;
+    }
+
+    bool make_folder(const std::filesystem::path&) override
+    {
         return true;
     }
 
@@ -149,7 +157,10 @@ static const std::set<std::string> s_api_6 = grown(
               "lom.items.path",   "lom.items.kinds",          "lom.text",          "lom.items.record",  "lom.items.record_size",    "lom.items.record_fields",
               "lom.lands.list",   "lom.lands.count",          "lom.lands.path",    "lom.option",        "mod.json options per_game"});
 
-static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4}, {5, s_api_5}, {6, s_api_6}};
+static const std::set<std::string> s_api_7 = grown(s_api_6, {"mod.json text"});
+
+static const std::map<int, std::set<std::string>> s_api_versions = {{1, s_api_1}, {2, s_api_2}, {3, s_api_3}, {4, s_api_4},
+                                                                    {5, s_api_5}, {6, s_api_6}, {7, s_api_7}};
 
 /**
  * @brief A small scene file: its header, one layout record placing a chest-like actor, an event script that writes
@@ -1365,6 +1376,107 @@ static int edits()
     return 0;
 }
 
+/**
+ * @brief Check a mod's language pack: it's read and offered, one to a language in load order, and put in use only once
+ *        the player chooses its language, the choice kept while its mod is off; its tables and strings are found by
+ *        name and key whatever order its file has them in, stopping the mods puts none in use, and each kind of broken
+ *        pack is refused with a reason that says what to fix.
+ * @return 0. A failed check stops the test.
+ */
+static int text()
+{
+    const std::map<std::string, std::string> reasons = {
+        {"text-old-api", "brings a language pack (\"text\"), which needs \"api\": 7"},
+        {"text-missing", "text/nope.json is missing"},
+        {"text-not-json-file", "text/pack.txt isn't a .json file"},
+        {"text-bad-language", "needs a \"language\" tag"},
+        {"text-no-name", "needs the language's \"name\""},
+        {"text-bad-items", "has to have {material} and {type} in it once each"},
+        {"text-not-object", "text/pack.json isn't a JSON object"},
+        {"text-bad-table", "\"mid_menu\" has to be an object of keys and strings"},
+        {"text-bad-string", "has a \"0\" that isn't a string"},
+        {"text-empty", "has no tables"},
+    };
+
+    CHECK(load("text") == 2 && index_of("pt") == 0 && index_of("es") == 1);
+    CHECK(lom_native_mods_refused_count() == static_cast<int>(reasons.size()));
+
+    for (int i = 0; i < lom_native_mods_refused_count(); ++i)
+    {
+        const std::string line = lom_native_mods_refused(i);
+        const std::string id = line.substr(0, line.find(':'));
+        const auto reason = reasons.find(id);
+        CHECK_DETAIL(reason != reasons.end() && line.find(reason->second) != std::string::npos, line.c_str());
+    }
+
+    CHECK(lom_native_text_pack() == nullptr && lom_native_text_pack_count() == 2);
+    CHECK(std::strcmp(lom_native_text_pack_at(0)->language, "pt-BR") == 0 && std::strcmp(lom_native_text_pack_at(1)->language, "es") == 0);
+
+    lom_native_text_pack_choose("es");
+    const LomTextPack* pack = lom_native_text_pack();
+    CHECK(pack && std::strcmp(pack->language, "es") == 0 && std::strcmp(pack->item_names, "{material} {type}") == 0);
+
+    lom_native_mod_toggles_set(0, 0);
+    CHECK(lom_native_text_pack() == nullptr && lom_native_text_pack_count() == 1 && std::strcmp(lom_native_text_pack_chosen(), "es") == 0);
+    lom_native_mod_toggles_set(0, 1);
+    CHECK(lom_native_text_pack() && std::strcmp(lom_native_text_pack()->language, "es") == 0);
+
+    lom_native_text_pack_choose("pt-BR");
+    pack = lom_native_text_pack();
+    CHECK(pack && std::strcmp(pack->language, "pt-BR") == 0 && std::strcmp(pack->name, "Portugu\xC3\xAAs (Brasil)") == 0);
+    CHECK(std::strcmp(pack->item_names, "{type} de {material}") == 0 && pack->table_count == 2);
+    const LomTextPackTable* scene = lom_native_text_pack_table(pack, "mid_menu");
+    CHECK(scene && scene->count == 2 && std::strcmp(scene->strings[0].key, "0") == 0);
+    const LomTextPackString* hello = lom_native_text_pack_string(scene, "0");
+    CHECK(hello && std::strcmp(hello->text, "Ol\xC3\xA1") == 0);
+    CHECK(lom_native_text_pack_string(scene, "2") == nullptr && lom_native_text_pack_table(pack, "nope") == nullptr);
+    CHECK(lom_native_text_pack_string(lom_native_text_pack_table(pack, "itemname"), "item_1A:") != nullptr);
+
+    lom_native_text_pack_choose(nullptr);
+    CHECK(lom_native_text_pack() == nullptr && lom_native_text_pack_chosen()[0] == 0);
+    lom_native_text_pack_choose("pt-BR");
+    lom_native_mods_stop();
+    CHECK(lom_native_text_pack() == nullptr && lom_native_text_pack_count() == 0);
+    return 0;
+}
+
+/**
+ * @brief Check a language pack written as JSON, as lom --export-text writes one, reads back as the same pack: its
+ *        strings in order of their keys' numbers so a scene reads in order, and quotes, backslashes, line breaks,
+ *        other control characters and letters past ASCII coming back as they were.
+ * @return 0. A failed check stops the test.
+ */
+static int text_json()
+{
+    const LomTextPackString words[] = {{"itemname_0A", "Knife"}, {"itemname_100", "Past"}, {"itemname_FF", "Last"}};
+    const LomTextPackString lines[] = {{"10", "One\nand \"two\" \\ \x01"}, {"2", "Ol\xC3\xA1"}};
+    const LomTextPackTable tables[] = {{"itemname", words, 3}, {"mid_menu", lines, 2}};
+    const LomTextPack pack = {"en", "English", "{material}{type}", tables, 2};
+    const std::string json = lom::mods::TextPackFile::json(pack);
+
+    CHECK(json.find("\"itemname_0A\"") < json.find("\"itemname_FF\"") && json.find("\"itemname_FF\"") < json.find("\"itemname_100\""));
+    CHECK(json.find("\"2\"") < json.find("\"10\"") && json.find("\"itemname\"") < json.find("\"mid_menu\""));
+    CHECK(json.find("One\\nand \\\"two\\\" \\\\ \\u0001") != std::string::npos);
+
+    ModFilesProviderFake files;
+    files.add_file("en/text/en.json", json);
+    const lom::mods::ModText text = {"text/en.json", "en", "English", "{material}{type}"};
+    std::string error;
+    const std::unique_ptr<lom::mods::TextPackFile> read = lom::mods::TextPackFile::read("en", text, error);
+    CHECK_DETAIL(read && read->string_count() == 5, error.c_str());
+
+    for (const LomTextPackTable& table : tables)
+    {
+        for (std::size_t i = 0; i < table.count; ++i)
+        {
+            const LomTextPackString* found = lom_native_text_pack_string(lom_native_text_pack_table(read->pack(), table.name), table.strings[i].key);
+            CHECK_DETAIL(found && std::strcmp(found->text, table.strings[i].text) == 0, table.strings[i].key);
+        }
+    }
+
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     CHECK(argc == 4);
@@ -1375,7 +1487,7 @@ int main(int argc, char** argv)
         {"examples", examples},   {"notices", notices},     {"surface", surface}, {"cards", cards}, {"games", games},
         {"relations", relations}, {"toggles", toggles},     {"options", options}, {"api5", api5},   {"seeds", seeds},
         {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"game-data", game_data}, {"edits", edits},
-        {"options-kept", options_kept},
+        {"options-kept", options_kept}, {"text", text}, {"text-json", text_json},
     };
     const auto found = cases.find(argv[1]);
 

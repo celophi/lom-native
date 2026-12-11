@@ -26,6 +26,8 @@ class FakeGame : public MenuBackend
     bool switches[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, true, true, true};
     bool shown[LOM_REMASTER_SWITCH_COUNT] = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
     int language = LOM_REMASTER_TEXT_ENGLISH;
+    std::vector<std::pair<std::string, std::string>> packs;
+    std::string chosen_pack;
     std::vector<std::pair<std::string, std::string>> mods;
     std::vector<std::string> mod_ids;
     std::vector<bool> mods_on;
@@ -130,6 +132,34 @@ class FakeGame : public MenuBackend
     void set_text_language(int value) override
     {
         language = value;
+    }
+
+    int language_pack_count() const override
+    {
+        return static_cast<int>(packs.size());
+    }
+
+    std::string language_pack_name(int index) const override
+    {
+        return packs[static_cast<std::size_t>(index)].second;
+    }
+
+    int language_pack_chosen() const override
+    {
+        for (std::size_t i = 0; i < packs.size(); ++i)
+        {
+            if (packs[i].first == chosen_pack)
+            {
+                return static_cast<int>(i);
+            }
+        }
+
+        return -1;
+    }
+
+    void choose_language_pack(int index) override
+    {
+        chosen_pack = index >= 0 ? packs[static_cast<std::size_t>(index)].first : "";
     }
 
     int mod_toggle_count() const override
@@ -567,13 +597,62 @@ static void general_toggles_pausing_when_unfocused()
 }
 
 /**
- * @brief Check General has only the pausing row. The rules switches change,
- *        like Skip the results window, belong to mods and the Mods page.
+ * @brief Check General has only the pausing row while there's no language to choose. The rules switches change, like
+ *        Skip the results window, belong to mods and the Mods page.
  */
 static void general_has_only_pausing()
 {
     FakeGame game;
     MenuModel menu(game);
+    menu.point(MenuCategory::General, 0);
+    CHECK(menu.rows().size() == 1 && menu.rows()[0].label == "Pause when unfocused");
+}
+
+/**
+ * @brief Check General's Language chooses the game's text: the PS1's, the Remaster's languages while it's on, then each
+ *        language pack the mods that are on bring, by its own name; a pack's turns the Remaster's text off, and a
+ *        Remaster language takes the pack away. A pack whose mod is off shows as the PS1's text, and with a game that
+ *        can only show its own text, as on the Japanese disc, there's no Language row.
+ */
+static void general_chooses_the_language()
+{
+    FakeGame game;
+    MenuModel menu(game);
+    game.packs = {{"pt-BR", "Portugu\xC3\xAAs (Brasil)"}, {"es", "Espa\xC3\xB1ol"}};
+    menu.point(MenuCategory::General, 0);
+    CHECK(menu.rows().size() == 2 && menu.rows()[0].label == "Language" && menu.rows()[0].kind == MenuRow::Kind::Choice &&
+          menu.rows()[0].value == "Original (PS1)" && menu.rows()[1].label == "Pause when unfocused");
+    press(menu, MenuInput::Right);
+    CHECK(game.chosen_pack == "pt-BR" && !game.switches[LOM_REMASTER_SWITCH_TEXT] && menu.rows()[0].value == "Portugu\xC3\xAAs (Brasil)");
+    press(menu, MenuInput::Right);
+    CHECK(game.chosen_pack == "es" && menu.rows()[0].value == "Espa\xC3\xB1ol");
+    press(menu, MenuInput::Right);
+    CHECK(game.chosen_pack.empty() && menu.rows()[0].value == "Original (PS1)");
+
+    game.remaster = true;
+    game.switches[LOM_REMASTER_SWITCH_TEXT] = true;
+    menu.point(MenuCategory::General, 0);
+    CHECK(menu.rows()[0].value == "English");
+    press(menu, MenuInput::Left);
+    CHECK(!game.switches[LOM_REMASTER_SWITCH_TEXT] && game.chosen_pack.empty() && menu.rows()[0].value == "Original (PS1)");
+    press(menu, MenuInput::Left);
+    CHECK(game.chosen_pack == "es" && !game.switches[LOM_REMASTER_SWITCH_TEXT] && menu.rows()[0].value == "Espa\xC3\xB1ol");
+    press(menu, MenuInput::Left);
+    press(menu, MenuInput::Left);
+    CHECK(game.chosen_pack.empty() && game.switches[LOM_REMASTER_SWITCH_TEXT] && game.language == LOM_REMASTER_TEXT_CHINESE_TRADITIONAL &&
+          menu.rows()[0].value == "Chinese (Traditional)");
+
+    game.switches[LOM_REMASTER_SWITCH_ALL] = false;
+    menu.point(MenuCategory::General, 0);
+    CHECK(menu.rows()[0].value == "Original (PS1)");
+    press(menu, MenuInput::Right);
+    CHECK(game.chosen_pack == "pt-BR" && menu.rows()[0].value == "Portugu\xC3\xAAs (Brasil)");
+
+    game.packs.erase(game.packs.begin());
+    menu.point(MenuCategory::General, 0);
+    CHECK(game.chosen_pack == "pt-BR" && menu.rows()[0].value == "Original (PS1)");
+
+    game.shown[LOM_REMASTER_SWITCH_TEXT] = false;
     menu.point(MenuCategory::General, 0);
     CHECK(menu.rows().size() == 1 && menu.rows()[0].label == "Pause when unfocused");
 }
@@ -685,9 +764,10 @@ static void mods_page_shows_the_seed()
  * @brief Check the Remaster has a page of its own and nothing on Display or
  *        Audio: a line saying how to link it when it isn't found, otherwise
  *        the switch for all of it with each part's switch under it while it's
- *        on, the recordings under Music and the language under Text while
- *        they're on, parts the renderer or the game can't do left out, and a
- *        row putting it all back on.
+ *        on, the recordings under Music while it's on, parts the renderer or
+ *        the game can't do left out, and a row putting it all back on that
+ *        leaves the language as it is. Its text is chosen in General's
+ *        Language, not here.
  */
 static void remaster_page_switches_each_part_under_one()
 {
@@ -727,8 +807,6 @@ static void remaster_page_switches_each_part_under_one()
                                  "Music",
                                  "Recordings",
                                  "Sound effects",
-                                 "Text",
-                                 "Language",
                                  "Restore Remaster defaults"};
     menu.point(MenuCategory::Remaster, 0);
     std::vector<MenuRow> rows = menu.rows();
@@ -738,13 +816,12 @@ static void remaster_page_switches_each_part_under_one()
     {
         CHECK(rows[i].label == parts[i]);
         CHECK(rows[i].child == (i > 0 && i + 1 < rows.size()));
-        CHECK(rows[i].kind == (i + 1 == rows.size()                                                           ? MenuRow::Kind::Action
-                               : parts[i] == std::string("Recordings") || parts[i] == std::string("Language") ? MenuRow::Kind::Choice
-                                                                                                              : MenuRow::Kind::Switch));
+        CHECK(rows[i].kind == (i + 1 == rows.size()                    ? MenuRow::Kind::Action
+                               : parts[i] == std::string("Recordings") ? MenuRow::Kind::Choice
+                                                                       : MenuRow::Kind::Switch));
     }
 
-    CHECK(rows[0].on && rows[6].on && rows[7].on && rows[10].on && rows[11].on && rows[12].on && rows[15].value == "Original" &&
-          rows[18].value == "English");
+    CHECK(rows[0].on && rows[6].on && rows[7].on && rows[10].on && rows[11].on && rows[12].on && rows[15].value == "Original");
 
     menu.point(MenuCategory::Remaster, 3);
     press(menu, MenuInput::Select);
@@ -788,20 +865,11 @@ static void remaster_page_switches_each_part_under_one()
     press(menu, MenuInput::Left);
     CHECK(!game.switches[LOM_REMASTER_SWITCH_ARRANGED]);
 
-    menu.point(MenuCategory::Remaster, 18);
-    press(menu, MenuInput::Left);
-    CHECK(game.language == LOM_REMASTER_TEXT_CHINESE_TRADITIONAL && menu.rows()[18].value == "Chinese (Traditional)");
-    press(menu, MenuInput::Right);
-    CHECK(game.language == LOM_REMASTER_TEXT_ENGLISH);
-    press(menu, MenuInput::Right);
-    CHECK(game.language == LOM_REMASTER_TEXT_GERMAN && menu.rows()[18].value == "German");
-
     menu.point(MenuCategory::Remaster, 14);
     press(menu, MenuInput::Select);
     CHECK(!game.switches[LOM_REMASTER_SWITCH_MUSIC] && menu.rows().size() == std::size(parts) - 1 && menu.rows()[15].label == "Sound effects");
-    menu.point(MenuCategory::Remaster, 16);
-    press(menu, MenuInput::Select);
-    CHECK(!game.switches[LOM_REMASTER_SWITCH_TEXT] && menu.rows().size() == std::size(parts) - 2 && menu.rows()[16].label == "Text");
+    game.switches[LOM_REMASTER_SWITCH_TEXT] = false;
+    game.language = LOM_REMASTER_TEXT_GERMAN;
 
     menu.point(MenuCategory::Remaster, 0);
     press(menu, MenuInput::Select);
@@ -812,15 +880,14 @@ static void remaster_page_switches_each_part_under_one()
 
     for (int which = 0; which < LOM_REMASTER_SWITCH_COUNT; ++which)
     {
-        CHECK(game.switches[which] == (which != LOM_REMASTER_SWITCH_ARRANGED));
+        CHECK(game.switches[which] == (which != LOM_REMASTER_SWITCH_ARRANGED && which != LOM_REMASTER_SWITCH_TEXT));
     }
 
-    CHECK(game.language == LOM_REMASTER_TEXT_ENGLISH && menu.rows().size() == std::size(parts));
+    CHECK(game.language == LOM_REMASTER_TEXT_GERMAN && menu.rows().size() == std::size(parts));
 
     game.shown[LOM_REMASTER_SWITCH_FACES] = false;
-    game.shown[LOM_REMASTER_SWITCH_TEXT] = false;
     menu.point(MenuCategory::Remaster, 0);
-    CHECK(menu.rows().size() == std::size(parts) - 3 && menu.rows()[2].label == "Dialog boxes" && menu.rows()[3].label == "Encyclopedia" &&
+    CHECK(menu.rows().size() == std::size(parts) - 1 && menu.rows()[2].label == "Dialog boxes" && menu.rows()[3].label == "Encyclopedia" &&
           menu.rows()[15].label == "Sound effects" && menu.rows()[16].label == "Restore Remaster defaults");
 }
 
@@ -912,6 +979,7 @@ int main()
     controls_switch_player_and_walk_the_binding_grid();
     general_toggles_pausing_when_unfocused();
     general_has_only_pausing();
+    general_chooses_the_language();
     mods_page_switches_each_mod_that_asked();
     mods_page_shows_each_mods_options_under_it();
     mods_page_says_which_choice_a_game_keeps();

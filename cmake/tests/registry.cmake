@@ -175,6 +175,7 @@ if(TARGET lom-scene-dump)
             --dump $<TARGET_FILE:lom-overlay-dump> ${scene_discs})
 endif()
 lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lom-remaster-screens-test)
+lom_add_test(NAME remaster-text-markup TIER 0 NO_HEADLESS LABELS remaster COMMAND lom-remaster-text-markup-test)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words
@@ -202,7 +203,7 @@ endforeach()
 lom_add_test(NAME session-switches-unknown TIER 0 NO_HEADLESS EXPECT_EXIT 2 LABELS platform session
     COMMAND lom-session-switches-integration unknown)
 foreach(case IN ITEMS switches refused scripts dice api examples notices surface cards games relations toggles options api5 seeds files artifacts
-        scenes game-data edits options-kept)
+        scenes game-data edits options-kept text text-json)
     lom_add_test(NAME mods-${case} TIER 0 NO_HEADLESS LABELS platform mods
         COMMAND lom-mods-specification ${case} "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods" "${CMAKE_CURRENT_SOURCE_DIR}/launcher/data/mods")
 endforeach()
@@ -259,6 +260,7 @@ lom_add_test(NAME cd-callback TIER 0 NO_HEADLESS COMMAND lom-cd-callback-integra
 lom_add_test(NAME mod-overlay-edits TIER 0 NO_HEADLESS LABELS mods
     COMMAND lom-mod-overlay-edits-integration @DISC@ "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods/overlay-edits")
 lom_add_test(NAME cd TIER 0 COMMAND lom-cd-resource-integration @DISC@)
+lom_add_test(NAME text-export TIER 0 NO_HEADLESS LABELS mods COMMAND lom-text-export-integration @DISC@)
 foreach(target IN ITEMS lom-cd-stream-integration lom-overlay-integration lom-wmap-callback-tables-integration
         lom-akao-noise-opcodes-component lom-akao-stream-component lom-field-cd-wait-component
         lom-field-music-stream-component lom-field-lands-component lom-unit-decode-integration

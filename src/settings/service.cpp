@@ -5,6 +5,7 @@
 #include "lom_native_display.h"
 #include "lom_native_host_audio.h"
 #include "lom_native_mod_options.h"
+#include "lom_native_text_pack.h"
 #include "lom_native_widescreen.h"
 #include "lom_native_remaster.h"
 #include <iterator>
@@ -101,6 +102,7 @@ void SettingsService::enable(const char* path)
     }
 
     lom_native_remaster_set_text_language(values_.text_language);
+    lom_native_text_pack_choose(values_.text_pack.c_str());
 }
 
 Preferences SettingsService::persistence_snapshot()
@@ -119,6 +121,7 @@ Preferences SettingsService::persistence_snapshot()
     }
 
     values_.text_language = lom_native_remaster_text_language();
+    values_.text_pack = lom_native_text_pack_chosen();
     Preferences snapshot = values_;
 
     if (lom_native_display_pending())

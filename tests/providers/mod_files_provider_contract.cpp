@@ -108,6 +108,21 @@ void writes_a_file_whole(lom::mods::ModFilesProvider& provider, const std::files
     CHECK(!provider.write(folder / "missing" / "mods.ini", "first\n"));
 }
 
+/**
+ * @brief Check a provider makes a folder and the folders it's in, and that one already there is fine.
+ * @param provider The provider.
+ * @param folder The mods folder.
+ * @note Given a mods folder, when the provider makes a folder two deep in it, then both are there and a file can be
+ *       written in the inner one; when it makes it again, then that works too.
+ */
+void makes_a_folder(lom::mods::ModFilesProvider& provider, const std::filesystem::path& folder)
+{
+    CHECK(provider.make_folder(folder / "en" / "text"));
+    CHECK(provider.is_folder(folder / "en") && provider.is_folder(folder / "en" / "text"));
+    CHECK(provider.write(folder / "en" / "text" / "en.json", "{}"));
+    CHECK(provider.make_folder(folder / "en" / "text"));
+}
+
 class StandIn : public lom::mods::ModFilesProvider
 {
   public:
@@ -137,6 +152,11 @@ class StandIn : public lom::mods::ModFilesProvider
     }
 
     bool write(const std::filesystem::path&, const std::string&) override
+    {
+        return false;
+    }
+
+    bool make_folder(const std::filesystem::path&) override
     {
         return false;
     }
@@ -172,6 +192,7 @@ int main()
     const std::filesystem::path mods = new_folder();
     std::filesystem::remove_all(mods / "scripts", ignored);
     writes_a_file_whole(lom::mods::mod_files_provider(), mods);
+    makes_a_folder(lom::mods::mod_files_provider(), mods);
     std::filesystem::remove_all(mods, ignored);
 
     another_provider_can_stand_in_and_step_back();

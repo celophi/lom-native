@@ -162,8 +162,9 @@ extern "C"
     int lom_native_remaster_text_supported(void);
 
     /**
-     * @brief Which text the scenes use: the player's choice, or the PS1's when
-     *        this game can't show the Remaster's.
+     * @brief Which of the Remaster's languages the game's text is in, for the Remaster's pictures with words on them:
+     *        the player's choice, or the PS1's when this game can't show the Remaster's text or a language pack is on
+     *        (lom_native_text_language() says which text the strings are in).
      * @return LOM_REMASTER_TEXT_*.
      */
     int lom_native_remaster_text_in_use(void);

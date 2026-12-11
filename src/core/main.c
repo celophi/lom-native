@@ -2,9 +2,11 @@
 #include "lom_native_cd.h"
 #include "lom_native_game.h"
 #include "lom_native_mods.h"
+#include "lom_native_env.h"
 #include "lom_native_session.h"
 
 #include <stdio.h>
+#include <string.h>
 #ifdef LOM_NATIVE_MENU
 #include "lom_native_menu.h"
 #include "lom_native_portable.h"
@@ -19,7 +21,9 @@ static const int unsupported_exit_code = 3;
 
 static const int graphics_unavailable_exit_code = 4;
 
-static const char usage_message[] = "usage: %s [extracted-disc-root]\n";
+static const char usage_message[] = "usage: %s [extracted-disc-root]\n       %s --export-text mod-folder [extracted-disc-root]\n";
+
+static const char export_text_option[] = "--export-text";
 
 static const char quit_reason[] = "quit";
 
@@ -34,6 +38,31 @@ static const char preferences_name[] = "preferences.ini";
 #endif
 
 /**
+ * @brief Write the disc's own text as a language pack mod, for lom --export-text, without starting the game.
+ * @param argc Process argument count.
+ * @param argv The option, the mod's folder, and optionally the extracted-disc root.
+ * @return 0 when it was written, 1 when it couldn't be, or the usage exit code.
+ */
+static int export_text(int argc, char** argv)
+{
+    if (argc < 3 || argc > 4)
+    {
+        fprintf(stderr, usage_message, argv[0], argv[0]);
+        return usage_exit_code;
+    }
+
+    const char* disc_root = argc == 4 ? argv[3] : lom_native_env_value(LOM_ENV_DISC_PATH);
+
+    if (disc_root && lom_native_cd_set_disc_root(disc_root) != 0)
+    {
+        fprintf(stderr, "[lom-native] Invalid extracted-disc root: %s\n", disc_root);
+        return 1;
+    }
+
+    return lom_native_mods_export_text(argv[2]) == 0 ? 0 : 1;
+}
+
+/**
  * @brief Run the currently ported portion of LoM's resident game-state loop.
  * @param argc Process argument count.
  * @param argv Optional extracted-disc root in argv[1].
@@ -44,9 +73,14 @@ int main(int argc, char** argv)
     LomNativeGameStatus status;
     const char* disc_root;
 
+    if (argc > 1 && strcmp(argv[1], export_text_option) == 0)
+    {
+        return export_text(argc, argv);
+    }
+
     if (argc > maximum_argument_count)
     {
-        fprintf(stderr, usage_message, argv[0]);
+        fprintf(stderr, usage_message, argv[0], argv[0]);
         return usage_exit_code;
     }
 

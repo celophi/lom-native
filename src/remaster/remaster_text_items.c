@@ -3,6 +3,7 @@
 #include "remaster_text.h"
 #include "../cd/disc_files_provider.h"
 #include "lom_native_cd.h"
+#include "lom_native_mod_disc.h"
 #include "common/memory_map.h"
 #include "common/saved_game.h"
 
@@ -25,6 +26,8 @@ static const ItemTemplate s_item_templates[] = {
 #define ITEM_NAME_BYTES 32
 #define ITEM_TYPES 36
 #define ITEM_MATERIALS 64
+#define ITEM_TEMPLATE_RECORDS 5
+#define SCENE_RECORDS 0x10
 
 typedef struct
 {
@@ -33,6 +36,10 @@ typedef struct
 } ItemName;
 
 static ItemName* s_item_names[LOM_REMASTER_TEXT_COUNT];
+
+static ItemName* s_pack_item_names;
+
+static unsigned s_pack_item_names_generation;
 
 /**
  * @brief Hash an item's PS1 name, with 64-bit FNV-1a.
@@ -96,8 +103,8 @@ static int remaster_word(const char* table, const char* key, char* out, size_t r
     size_t object, value;
     const char* text;
 
-    if (lom_psb_member(&remaster_text_psb, remaster_text_psb.root, table, &object) != 0 || lom_psb_member(&remaster_text_psb, object, key, &value) != 0 ||
-        !(text = lom_psb_string(&remaster_text_psb, value)))
+    if (remaster_text_table(&remaster_text_source, table, &object) != 0 || remaster_text_member(&remaster_text_source, object, key, &value) != 0 ||
+        !(text = remaster_text_string(&remaster_text_source, value)))
     {
         return 0;
     }
@@ -116,6 +123,40 @@ static int remaster_word(const char* table, const char* key, char* out, size_t r
 }
 
 /**
+ * @brief Name a made item from its material and type the way a language pack says, its "{material}" and "{type}" put
+ *        in: "{type} de {material}" makes "Faca de Menos".
+ * @param pattern The pack's item_names.
+ * @param material The material's name.
+ * @param type The type's name.
+ * @param out Where to write the name.
+ * @param room Bytes at @p out, at least 1.
+ */
+static void join_by_pattern(const char* pattern, const char* material, const char* type, char* out, size_t room)
+{
+    size_t at = 0;
+
+    while (*pattern && at + 1 < room)
+    {
+        const char* word = remaster_text_starts(pattern, "{material}") ? material : remaster_text_starts(pattern, "{type}") ? type : NULL;
+
+        if (!word)
+        {
+            out[at++] = *pattern++;
+            continue;
+        }
+
+        pattern += word == material ? strlen("{material}") : strlen("{type}");
+
+        for (; *word && at + 1 < room; ++word)
+        {
+            out[at++] = *word;
+        }
+    }
+
+    out[at] = 0;
+}
+
+/**
  * @brief Name a made item from its material and type, in the language's order:
  *        "Menos Knife", "Menos-Messer", "Couteau de Ménos", "Daga Menos".
  * @param language LOM_REMASTER_TEXT_*.
@@ -126,6 +167,14 @@ static int remaster_word(const char* table, const char* key, char* out, size_t r
  */
 static void join_item_name(int language, const char* material, const char* type, char* out, size_t room)
 {
+    const LomTextPack* pack = language == LOM_NATIVE_TEXT_PACK ? lom_native_text_pack() : NULL;
+
+    if (pack && pack->item_names)
+    {
+        join_by_pattern(pack->item_names, material, type, out, room);
+        return;
+    }
+
     switch (language)
     {
     case LOM_REMASTER_TEXT_GERMAN:
@@ -381,23 +430,59 @@ static void build_item_names(int language, ItemName* names)
     add_named_items(names);
 }
 
+/**
+ * @brief The table of item names for a language, built the first time it's asked for. A language pack's is built again
+ *        when another pack is put in use.
+ * @param language LOM_REMASTER_TEXT_* other than the PS1's, or LOM_NATIVE_TEXT_PACK.
+ * @return The table, or NULL when the language's text can't be opened.
+ */
+static const ItemName* item_names(int language)
+{
+    ItemName** names = language == LOM_NATIVE_TEXT_PACK ? &s_pack_item_names : &s_item_names[language];
+
+    if (language == LOM_NATIVE_TEXT_PACK && *names && s_pack_item_names_generation != lom_native_text_pack_generation())
+    {
+        for (size_t slot = 0; slot < ITEM_NAMES; ++slot)
+        {
+            free((*names)[slot].text);
+        }
+
+        free(*names);
+        *names = NULL;
+    }
+
+    if (!*names)
+    {
+        if (!remaster_text_open(language) || !(*names = calloc(ITEM_NAMES, sizeof(ItemName))))
+        {
+            return NULL;
+        }
+
+        if (language == LOM_NATIVE_TEXT_PACK)
+        {
+            s_pack_item_names_generation = lom_native_text_pack_generation();
+        }
+
+        build_item_names(language, *names);
+    }
+
+    return *names;
+}
+
 const unsigned char* lom_native_text_item_name(const unsigned char* name)
 {
-    const int language = lom_native_remaster_text_in_use();
+    const int language = lom_native_text_language();
 
-    if (!name || !*name || language <= LOM_REMASTER_TEXT_PS1 || language >= LOM_REMASTER_TEXT_COUNT)
+    if (!name || !*name || (language != LOM_NATIVE_TEXT_PACK && (language <= LOM_REMASTER_TEXT_PS1 || language >= LOM_REMASTER_TEXT_COUNT)))
     {
         return name;
     }
 
-    if (!s_item_names[language])
-    {
-        if (!remaster_text_open(language) || !(s_item_names[language] = calloc(ITEM_NAMES, sizeof(ItemName))))
-        {
-            return name;
-        }
+    const ItemName* names = item_names(language);
 
-        build_item_names(language, s_item_names[language]);
+    if (!names)
+    {
+        return name;
     }
 
     const size_t length = strnlen((const char*)name, ITEM_NAME_BYTES + 1);
@@ -408,7 +493,6 @@ const unsigned char* lom_native_text_item_name(const unsigned char* name)
     }
 
     const uint64_t hash = item_hash(name, length);
-    const ItemName* names = s_item_names[language];
 
     for (unsigned slot = (unsigned)hash & (ITEM_NAMES - 1); names[slot].text; slot = (slot + 1) & (ITEM_NAMES - 1))
     {
@@ -423,6 +507,187 @@ const unsigned char* lom_native_text_item_name(const unsigned char* name)
 
 int lom_native_text_type_first(void)
 {
-    const int language = lom_native_remaster_text_in_use();
+    const int language = lom_native_text_language();
+    const LomTextPack* pack = language == LOM_NATIVE_TEXT_PACK ? lom_native_text_pack() : NULL;
+
+    if (pack && pack->item_names)
+    {
+        const char* material = strstr(pack->item_names, "{material}");
+        const char* type = strstr(pack->item_names, "{type}");
+        return material && type && type < material;
+    }
+
     return language == LOM_REMASTER_TEXT_FRENCH || language == LOM_REMASTER_TEXT_SPANISH;
+}
+
+/**
+ * @brief Export one of the workshop's names of a material or a type, without the spaces around it.
+ * @param e The export.
+ * @param key Its key.
+ * @param name The name, in the PS1's codes.
+ * @param end Where the workshop's file ends.
+ */
+static void export_item_word(RemasterTextExport* e, const char* key, const unsigned char* name, const unsigned char* end)
+{
+    unsigned char word[ITEM_NAME_BYTES + 1];
+    size_t length = strnlen((const char*)name, (size_t)(end - name));
+    size_t first = 0;
+
+    while (first < length && name[first] == ' ')
+    {
+        ++first;
+    }
+
+    while (length > first && name[length - 1] == ' ')
+    {
+        --length;
+    }
+
+    if (length == first || length - first > ITEM_NAME_BYTES)
+    {
+        return;
+    }
+
+    memcpy(word, name + first, length - first);
+    word[length - first] = TEXT_END;
+    remaster_text_export_ps1(e, key, word, word + length - first + 1);
+}
+
+int remaster_text_export_item_words(RemasterTextExport* e)
+{
+    static const char* const groups[] = {"wpn", "arm", "ist"};
+    const unsigned char* parts = NULL;
+    size_t size = 0;
+    unsigned char* scene = read_item_parts(&parts, &size);
+
+    if (!scene || remaster_text_export_table(e, "name") < 0)
+    {
+        free(scene);
+        fprintf(stderr, "[lom-native] The workshop's names of materials and types can't be read.\n");
+        return -1;
+    }
+
+    const unsigned char* end = scene + size;
+
+    for (int entry = 0; entry < ITEM_TYPES + ITEM_MATERIALS; ++entry)
+    {
+        const unsigned char* name = parts + (parts[entry * 2] | parts[entry * 2 + 1] << 8);
+        char key[16];
+
+        if (entry < ITEM_TYPES)
+        {
+            snprintf(key, sizeof(key), "%s_%02x:", groups[entry / 16], entry % 16);
+        }
+        else
+        {
+            snprintf(key, sizeof(key), "mtr_%02x:", entry - ITEM_TYPES);
+        }
+
+        if (name < end)
+        {
+            export_item_word(e, key, name, end);
+        }
+    }
+
+    free(scene);
+    return 0;
+}
+
+/**
+ * @brief Export the templates in one scene's table of them, the ones the Remaster has a name for that aren't exported
+ *        yet.
+ * @param e The export.
+ * @param data The scene's file.
+ * @param size Its size.
+ * @param done Which of the Remaster's templates are exported; set for each one this exports.
+ * @return How many it exported.
+ */
+static int export_scene_templates(RemasterTextExport* e, const unsigned char* data, size_t size, unsigned char* done)
+{
+    const size_t known = sizeof(s_item_templates) / sizeof(s_item_templates[0]);
+    int exported = 0;
+
+    if (size < SCENE_RECORDS + 8)
+    {
+        return 0;
+    }
+
+    const uint32_t records = remaster_text_read_word(data + SCENE_RECORDS), next = remaster_text_read_word(data + SCENE_RECORDS + 4);
+    const uint32_t count = records < next && next <= size ? remaster_text_read_word(data + records) / 4 : 0;
+
+    for (uint32_t i = 0; i < count && records + i * 4 + 4 <= next; ++i)
+    {
+        const uint32_t at = records + remaster_text_read_word(data + records + i * 4);
+
+        if (at + 4 > next || (data[at] | data[at + 1] << 8) != ITEM_TEMPLATE_RECORDS)
+        {
+            continue;
+        }
+
+        const uint32_t templates = data[at + 2] | data[at + 3] << 8;
+
+        for (uint32_t t = 0; t < templates && at + 4 + (t + 1) * sizeof(FieldItemRecord) <= next; ++t)
+        {
+            const unsigned char* name = data + at + 4 + t * sizeof(FieldItemRecord);
+            const size_t length = strnlen((const char*)name, FIELD_ITEM_NAME_LENGTH);
+            const uint64_t hash = item_hash(name, length);
+            size_t k = 0;
+
+            while (k < known && s_item_templates[k].hash != hash)
+            {
+                ++k;
+            }
+
+            if (length == 0 || k == known || done[k])
+            {
+                continue;
+            }
+
+            const char* key = s_item_templates[k].key;
+            const char table[4] = {key[0], key[1], key[2], 0};
+            unsigned char word[FIELD_ITEM_NAME_LENGTH + 1];
+            memcpy(word, name, length);
+            word[length] = TEXT_END;
+
+            if (remaster_text_export_table(e, table) >= 0 && remaster_text_export_ps1(e, key, word, word + length + 1) == 0)
+            {
+                done[k] = 1;
+                ++exported;
+            }
+        }
+    }
+
+    return exported;
+}
+
+int remaster_text_export_item_templates(RemasterTextExport* e)
+{
+    unsigned char done[sizeof(s_item_templates) / sizeof(s_item_templates[0])] = {0};
+    const char* root = lom_native_cd_get_disc_root();
+    const LomDiscFilesProvider* disc_files = lom_disc_files_provider();
+    int exported = 0;
+
+    for (int i = 0; root && *root; ++i)
+    {
+        const char* scene = lom_native_mod_disc_scene_path(i);
+        char path[PATH_SIZE];
+        size_t size = 0;
+
+        if (!scene)
+        {
+            break;
+        }
+
+        snprintf(path, sizeof(path), "%s/%s", root, scene);
+        unsigned char* data = disc_files->read(disc_files->context, path, &size);
+
+        if (data)
+        {
+            exported += export_scene_templates(e, data, size, done);
+        }
+
+        free(data);
+    }
+
+    return exported;
 }

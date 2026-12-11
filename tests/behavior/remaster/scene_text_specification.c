@@ -2,6 +2,7 @@
 #include "lom_native_env.h"
 #include "lom_native_ps1_memory.h"
 #include "lom_native_remaster.h"
+#include "lom_native_text_pack.h"
 #include "main/cdrom.h"
 
 #include <stdint.h>
@@ -36,6 +37,10 @@ static const char* s_ps1_strings[2] = {"Hello", "Bye"};
 static const char* s_remaster_strings[3] = {"Hallo", "Auf Wiedersehen", NULL};
 static const char* s_remaster_table = "mid_menu";
 static int s_text = LOM_REMASTER_TEXT_GERMAN;
+static const char* s_remaster_folder = REMASTER_FOLDER;
+static LomTextPackString s_pack_strings[2] = {{"0", "Ol\xC3\xA1"}, {"1", "Tchau"}};
+static LomTextPackTable s_pack_tables[1] = {{"mid_menu", s_pack_strings, 2}};
+static LomTextPack s_pack = {"pt-BR", "Portugu\xC3\xAAs (Brasil)", "{type} de {material}", s_pack_tables, 1};
 static unsigned char s_scene[256];
 static size_t s_scene_size;
 static unsigned char* s_loaded;
@@ -132,12 +137,20 @@ static void when_the_game_reads_a_scene(void)
     the_disc_has_the_scene();
     the_remaster_has_its_german_text();
     snprintf(text, sizeof(text), "%d", s_text);
-    setenv(LOM_ENV_REMASTER_ROOT, REMASTER_FOLDER, 1);
+    setenv(LOM_ENV_REMASTER_ROOT, s_remaster_folder, 1);
     setenv(LOM_ENV_REMASTER_TEXT, text, 1);
     lom_native_cd_set_disc_root(DISC);
     lom_native_remaster_initialize();
     s_loaded = lom_native_ram + 0x80000;
     s_loaded_size = cdrom_queue_read(MENU_SCENE, s_loaded);
+}
+
+/**
+ * @brief Put the Portuguese language pack in use, as a mod that brings one does.
+ */
+static void a_language_pack_is_on(void)
+{
+    lom_native_text_pack_use(&s_pack);
 }
 
 /**
@@ -227,6 +240,68 @@ SPECIFICATION(leaves_scenes_without_text, "Scene text should leave the PS1's sce
 SPECIFICATION(leaves_scenes_with_the_ps1_text, "Scene text should leave the PS1's scene when the text is the PS1's")
 {
     s_text = LOM_REMASTER_TEXT_PS1;
+
+    when_the_game_reads_a_scene();
+
+    CHECK(s_loaded_size == (int)s_scene_size);
+    CHECK(memcmp(s_loaded, s_scene, s_scene_size) == 0);
+}
+
+/**
+ * @brief Given a language pack is on and the Remaster isn't installed; when the game reads the scene; then its strings
+ *        are the pack's, an accented letter as the port's extra letter.
+ */
+SPECIFICATION(puts_in_a_language_packs_text, "Scene text should be a language pack's when one is on, without the Remaster")
+{
+    s_remaster_folder = "/nowhere";
+    a_language_pack_is_on();
+
+    when_the_game_reads_a_scene();
+
+    CHECK(memcmp(string_at(0), "Ol\x19\x00", 5) == 0);
+    CHECK(strcmp(string_at(1), "Tchau") == 0);
+    CHECK(memcmp(s_loaded + word_at(s_loaded + AFTER_STRINGS * 4), "TAIL", 4) == 0);
+}
+
+/**
+ * @brief Given a language pack with no string for the scene's first; when the game reads the scene; then that string
+ *        stays the PS1's and the other is the pack's, as a pack needn't have every string.
+ */
+SPECIFICATION(keeps_strings_a_pack_leaves_out, "Scene text should keep the PS1's string where a language pack has none")
+{
+    s_remaster_folder = "/nowhere";
+    s_pack_tables[0].strings = s_pack_strings + 1;
+    s_pack_tables[0].count = 1;
+    a_language_pack_is_on();
+
+    when_the_game_reads_a_scene();
+
+    CHECK(strcmp(string_at(0), "Hello") == 0);
+    CHECK(strcmp(string_at(1), "Tchau") == 0);
+}
+
+/**
+ * @brief Given the Remaster's German text and a language pack are both on; when the game reads the scene; then its
+ *        strings are the pack's, its capital A with a tilde as the port's extra letter.
+ */
+SPECIFICATION(puts_a_pack_before_the_remaster, "Scene text should be a language pack's over the Remaster's when both are on")
+{
+    s_pack_strings[0].text = "\xC3\x83h";
+    a_language_pack_is_on();
+
+    when_the_game_reads_a_scene();
+
+    CHECK(memcmp(string_at(0), "\x19\x3Eh", 4) == 0);
+    CHECK(strcmp(string_at(1), "Tchau") == 0);
+}
+
+/**
+ * @brief Given no language pack and the Remaster isn't installed; when the game reads the scene; then it's left as the
+ *        disc has it.
+ */
+SPECIFICATION(leaves_scenes_without_a_pack_or_the_remaster, "Scene text should leave the PS1's scene with no language pack and no Remaster")
+{
+    s_remaster_folder = "/nowhere";
 
     when_the_game_reads_a_scene();
 

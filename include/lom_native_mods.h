@@ -204,6 +204,16 @@ extern "C"
      */
     const char* lom_native_mods_cards_name(void);
 
+    /**
+     * @brief Write the disc's own text as a language pack mod, for a translator to start from: a mod.json and
+     *        text/en.json, every string the game's text comes from in the Remaster's markup.
+     * @param folder The mod's folder, named for its id (like "author.text-en"); made if it isn't there. One that has a
+     *        mod.json already is left alone.
+     * @return 0, or -1 when it can't be written, said on stderr.
+     * @note Reads the disc at lom_native_cd_get_disc_root(); only the North American disc's text can be exported.
+     */
+    int lom_native_mods_export_text(const char* folder);
+
 #ifdef __cplusplus
 }
 #endif

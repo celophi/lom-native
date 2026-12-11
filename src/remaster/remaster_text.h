@@ -1,6 +1,8 @@
 #ifndef LOM_REMASTER_TEXT_H
 #define LOM_REMASTER_TEXT_H
 #include "remaster_internal.h"
+#include "lom_native_text.h"
+#include "lom_native_text_pack.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -47,9 +49,70 @@ extern const char* const remaster_text_languages[REMASTER_TEXT_LANGUAGES];
 
 extern const char* const remaster_text_fonts[REMASTER_TEXT_LANGUAGES];
 
+typedef struct
+{
+    const LomPsb* psb;
+    const LomTextPack* pack;
+} RemasterTextSource;
+
 extern LomPsb remaster_text_psb;
 
+extern RemasterTextSource remaster_text_source;
+
 extern int remaster_text_language;
+
+/**
+ * @brief Find one of the text's tables, like a scene's ("bon_1f00") or one of the menu's ("itemname").
+ * @param source The text.
+ * @param name The table's name.
+ * @param table Set to the table.
+ * @return 0, or -1 when there's no table by that name.
+ */
+int remaster_text_table(const RemasterTextSource* source, const char* name, size_t* table);
+
+/**
+ * @brief Find one of a table's strings.
+ * @param source The text.
+ * @param table The table, from remaster_text_table().
+ * @param key The string's key.
+ * @param value Set to the string, for remaster_text_string().
+ * @return 0, or -1 when the table has no string with that key.
+ */
+int remaster_text_member(const RemasterTextSource* source, size_t table, const char* key, size_t* value);
+
+/**
+ * @brief Count a table's strings.
+ * @param source The text.
+ * @param table The table.
+ * @return How many it has.
+ */
+size_t remaster_text_members(const RemasterTextSource* source, size_t table);
+
+/**
+ * @brief One of a table's strings, by its place in the table.
+ * @param source The text.
+ * @param table The table.
+ * @param index Its place, below remaster_text_members().
+ * @param key Set to its key.
+ * @param value Set to the string, for remaster_text_string().
+ * @return 0, or -1 when there's no string there.
+ */
+int remaster_text_member_at(const RemasterTextSource* source, size_t table, size_t index, const char** key, size_t* value);
+
+/**
+ * @brief Read a string.
+ * @param source The text.
+ * @param value The string, from remaster_text_member() or remaster_text_member_at().
+ * @return Its UTF-8, or NULL when it isn't a string.
+ */
+const char* remaster_text_string(const RemasterTextSource* source, size_t value);
+
+/**
+ * @brief Name a language for the log: the Remaster's file of it ("DE_DE"), or the pack's tag ("pt-BR").
+ * @param language LOM_REMASTER_TEXT_* or LOM_NATIVE_TEXT_PACK.
+ * @return The name.
+ */
+const char* remaster_text_label(int language);
 
 /**
  * @brief Find the CJK font a language uses.
@@ -63,17 +126,16 @@ static inline const char* remaster_text_font(int language)
 }
 
 /**
- * @brief Load the Remaster's text in a language, unless it's the one loaded.
- * @param language LOM_REMASTER_TEXT_*. The PS1's text, or anything out of
- *        range, unloads it.
- * @return Nonzero when that language's text is loaded, in remaster_text_psb.
+ * @brief Open the text in a language, unless it's the one open: the Remaster's file of it, or the language pack in use.
+ * @param language LOM_REMASTER_TEXT_* or LOM_NATIVE_TEXT_PACK. The PS1's text, or anything out of range, closes it.
+ * @return Nonzero when that language's text is open, in remaster_text_source.
  */
 int remaster_text_open(int language);
 
 /**
- * @brief Check whether one of the Remaster's languages is open, so its text,
- *        and the extra letters it needs, are in use.
- * @return 1 when it is; 0 when the game's text is the PS1's.
+ * @brief Check whether one of the Remaster's languages or a language pack is open, so its text, and the extra letters
+ *        it needs, are in use.
+ * @return 1 when one is; 0 when the game's text is the PS1's.
  */
 int remaster_text_active(void);
 
@@ -146,6 +208,133 @@ const char* remaster_text_one_platform(const char* s, char* out, size_t room);
  *         can't show or doesn't fit.
  */
 int remaster_text_convert(const char* s, unsigned char* out, int room);
+
+/**
+ * @brief Turn PS1 text into the Remaster's markup, the other way from remaster_text_convert: what a language pack would
+ *        have to say to show it just as it is. A code the markup has no mark, tag or field for is written as
+ *        <ps1_XX>, its byte in hex, and so is a character that would otherwise read as markup ('<', '_', '{', '}').
+ * @param ps1 The text.
+ * @param limit Where its buffer ends.
+ * @param out Where to write the markup, in UTF-8.
+ * @param room Bytes at @p out.
+ * @return The markup's length in bytes, or -1 when it doesn't fit or the PS1 text has no end code.
+ * @note The markup is checked by turning it back, as a language pack's text is turned, and has to give the very same
+ *       bytes.
+ */
+int remaster_text_markup(const unsigned char* ps1, const unsigned char* limit, char* out, size_t room);
+
+typedef struct RemasterTextExport RemasterTextExport;
+
+/**
+ * @brief Write PS1 text with each run of letters the North American disc packs it with spelled out, as FIELD draws
+ *        it: codes 20 to 24 and 26 to 30 each stand for a run, code 31 and a byte for a later one, and code 18 for one
+ *        too, after a space when its first byte is 0. The runs are in FIELD's font.
+ * @param font FIELD's font (MAP/FDATA/FONT.PRS), unpacked.
+ * @param font_size Its size.
+ * @param s The text.
+ * @param limit Where its buffer ends.
+ * @param out Where to write it, up to and including its end code.
+ * @param room Bytes at @p out.
+ * @return 0, or -1 when a run isn't in the font, the text has no end code or it doesn't fit.
+ */
+int remaster_text_spell_runs(const unsigned char* font, size_t font_size, const unsigned char* s, const unsigned char* limit, unsigned char* out, size_t room);
+
+/**
+ * @brief Start, or go back to, one of the tables lom_native_text_export() is writing.
+ * @param e The export.
+ * @param name The table's name.
+ * @return 0 for a new table, 1 for one there was already (whose strings then stay as they are, the new ones only
+ *         counted when they differ), or -1 when there's no memory.
+ */
+int remaster_text_export_table(RemasterTextExport* e, const char* name);
+
+/**
+ * @brief Add a string to the table being exported.
+ * @param e The export.
+ * @param key The string's key.
+ * @param text The string, in the Remaster's markup.
+ */
+void remaster_text_export_text(RemasterTextExport* e, const char* key, const char* text);
+
+/**
+ * @brief Add a string of PS1 text to the table being exported, as markup.
+ * @param e The export.
+ * @param key The string's key.
+ * @param ps1 The text.
+ * @param limit Where its buffer ends.
+ * @return 0, or -1 when it can't be written as markup and is left out.
+ */
+int remaster_text_export_ps1(RemasterTextExport* e, const char* key, const unsigned char* ps1, const unsigned char* limit);
+
+/**
+ * @brief Say which of the Remaster's tables one of the game's text resources has its words in.
+ * @param name The resource's name, from lom_text_resource_at().
+ * @param tables Set to how many tables the resource has, or 0 for one that's a table on its own.
+ * @return The Remaster's name for each table (NULL for one whose strings aren't words and stay the PS1's), one for a
+ *         resource that's a table on its own; NULL when there's no resource by that name.
+ */
+const char* const* remaster_text_resource_names(const char* name, int* tables);
+
+/**
+ * @brief Export the text of one of the overlays' resources, its tables named as the Remaster's are and its strings
+ *        keyed by their number in hex ("itemname_1A"). An empty string is left out, except the ones a made item's name
+ *        is joined by.
+ * @param e The export.
+ * @param name The resource's name, from lom_text_resource_at().
+ * @param data The resource.
+ * @param size Bytes from @p data to the end of the overlay.
+ * @return 0, or -1 when it isn't a resource there's text for, or doesn't fit in @p size.
+ */
+int remaster_text_export_resource(RemasterTextExport* e, const char* name, const unsigned char* data, size_t size);
+
+/**
+ * @brief Export the names of the materials and types made items are named from, the workshop's, as the "name" table:
+ *        "mtr_00:" for a material and "wpn_00:", "arm_00:" or "ist_00:" for a type, without the spaces around them.
+ * @param e The export.
+ * @return 0, or -1 when the workshop's names can't be read.
+ */
+int remaster_text_export_item_words(RemasterTextExport* e);
+
+/**
+ * @brief Export the names of the weapons, armor and instruments the game hands out ready made, bought or found: each
+ *        template in the scenes' tables of them that the Remaster has a name for, in its "wpn", "arm" or "ist" table
+ *        and keyed as the Remaster keys it ("wpn5_005.mes"), its name as the disc spells it ("LorantKnife").
+ * @param e The export.
+ * @return How many were exported.
+ */
+int remaster_text_export_item_templates(RemasterTextExport* e);
+
+/**
+ * @brief Spell out the runs of letters in PS1 text with the font the export reads them from.
+ * @param e The export.
+ * @param ps1 The text.
+ * @param limit Where its buffer ends.
+ * @param out Where to write it, up to and including its end code.
+ * @param room Bytes at @p out.
+ * @return 0, or -1 as remaster_text_spell_runs() says.
+ */
+int remaster_text_export_spell(const RemasterTextExport* e, const unsigned char* ps1, const unsigned char* limit, unsigned char* out, size_t room);
+
+/**
+ * @brief Export the encyclopedia's pages as the "jt" table, keyed as the Remaster keys them ("jt0001.mes"): each page
+ *        a paragraph to a ▼, its lines joined back up and the room it left beside its picture taken out, since a page is
+ *        laid out again from its text. A line starts a paragraph after a blank one or one ending in a colon, when it
+ *        starts with + or -, or when it has no small letters, as a heading or an entry in a list has none; the first
+ *        line is a heading on its own when its first word is in capitals. Where the Remaster made two of the PS1's
+ *        pages one, the page with its number is kept, or else the first.
+ * @param e The export.
+ * @param merged Set to how many pages were left out for sharing the Remaster's page with another.
+ * @return How many pages were exported, or -1 when no page could be read.
+ */
+int remaster_text_export_pages(RemasterTextExport* e, int* merged);
+
+/**
+ * @brief Say how many bytes of arguments follow a PS1 text code, as FIELD reads them.
+ * @param code The code.
+ * @return 2 for code 18, 1 for the codes with one (25 and 31 among them, but not 26 to 30, which stand for a run of
+ *         letters on their own), otherwise 0.
+ */
+int remaster_text_argument_bytes(unsigned code);
 
 /**
  * @brief Measure PS1 text, up to and including its end code.

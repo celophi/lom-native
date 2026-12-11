@@ -1,4 +1,4 @@
-assert(lom.api == 6)
+assert(lom.api >= 6)
 local names = lom.overlay.names
 assert(#names == 3 and names[1] == "monster_levels" and names[2] == "drop_slots" and names[3] == "land_essences")
 

@@ -148,10 +148,10 @@ LOM_MENU_TEXT(recordings_help, "The Remaster's original soundtrack, or its arran
 const MenuText recordings[] = {{"recordings_original", "Original"}, {"recordings_arranged", "Arranged"}};
 LOM_MENU_TEXT(remaster_effects_label, "Sound effects");
 LOM_MENU_TEXT(remaster_effects_help, "The Remaster's recordings of the sound effects. Changes from the next effect.");
-LOM_MENU_TEXT(remaster_text_label, "Text");
-LOM_MENU_TEXT(remaster_text_help, "The Remaster's revised text in place of the PS1's. Changes from the next room or menu.");
 LOM_MENU_TEXT(language_label, "Language");
-LOM_MENU_TEXT(language_help, "Which of the Remaster's languages the text is in. Changes from the next room or menu.");
+LOM_MENU_TEXT(language_help, "The language of the game's text: the PS1's own, one of the Remaster's when it's on, or one a mod brings. Changes from "
+                             "the next room or menu.");
+LOM_MENU_TEXT(language_original, "Original (PS1)");
 const MenuText languages[] = {{"language_english", "English"},
                               {"language_german", "German"},
                               {"language_french", "French"},
@@ -161,7 +161,7 @@ const MenuText languages[] = {{"language_english", "English"},
                               {"language_chinese_simplified", "Chinese (Simplified)"},
                               {"language_chinese_traditional", "Chinese (Traditional)"}};
 LOM_MENU_TEXT(restore_remaster_label, "Restore Remaster defaults");
-LOM_MENU_TEXT(restore_remaster_help, "Everything on, with the original recordings and English text.");
+LOM_MENU_TEXT(restore_remaster_help, "Everything on, with the original recordings.");
 
 struct RemasterPart
 {
@@ -186,7 +186,6 @@ const RemasterPart remaster_parts[] = {
     {LOM_REMASTER_SWITCH_MOVIES, movies_label, hd_movies_help},
     {LOM_REMASTER_SWITCH_MUSIC, remaster_music_label, remaster_music_help},
     {LOM_REMASTER_SWITCH_EFFECTS, remaster_effects_label, remaster_effects_help},
-    {LOM_REMASTER_SWITCH_TEXT, remaster_text_label, remaster_text_help},
 };
 LOM_MENU_TEXT(mod_toggle_note, "Turned off here, it stays off until you turn it back on here. The launcher's Mods window decides which mods are on this page.");
 LOM_MENU_TEXT(mods_empty_label, "No mods to turn on and off here");
@@ -393,14 +392,6 @@ void MenuModel::add_remaster_rows(std::vector<MenuRow>& rows) const
                 choice.child = true;
                 rows.push_back(choice);
             }
-
-            if (row.on && part.which == LOM_REMASTER_SWITCH_TEXT)
-            {
-                const int language = std::clamp(backend_.text_language() - 1, 0, static_cast<int>(std::size(languages)) - 1);
-                MenuRow choice{MenuRow::Kind::Choice, language_label, language_help, languages[language]};
-                choice.child = true;
-                rows.push_back(choice);
-            }
         }
     }
 
@@ -522,6 +513,13 @@ std::vector<MenuRow> MenuModel::rows() const
 
     case MenuCategory::General:
     {
+        const std::vector<std::string> choices = language_choices();
+
+        if (choices.size() > 1)
+        {
+            rows.push_back({MenuRow::Kind::Choice, language_label, language_help, choices[static_cast<std::size_t>(language_chosen())]});
+        }
+
         MenuRow pause{MenuRow::Kind::Switch, pause_unfocused_label, pause_unfocused_help};
         pause.on = backend_.pause_unfocused();
         rows.push_back(pause);
@@ -822,13 +820,11 @@ void MenuModel::move_horizontal(int step)
 
 void MenuModel::change_remaster(const MenuRow& row, int step)
 {
+    (void)step;
+
     if (row.remaster_switch >= 0)
     {
         backend_.set_remaster_switch(row.remaster_switch, !backend_.remaster_switch(row.remaster_switch));
-    }
-    else if (row.label == language_label)
-    {
-        backend_.set_text_language(1 + wrap(backend_.text_language() - 1, step, static_cast<int>(std::size(languages))));
     }
 }
 
@@ -836,10 +832,58 @@ void MenuModel::restore_remaster()
 {
     for (int which = 0; which < LOM_REMASTER_SWITCH_COUNT; ++which)
     {
-        backend_.set_remaster_switch(which, which != LOM_REMASTER_SWITCH_ARRANGED);
+        if (which != LOM_REMASTER_SWITCH_TEXT)
+        {
+            backend_.set_remaster_switch(which, which != LOM_REMASTER_SWITCH_ARRANGED);
+        }
+    }
+}
+
+bool MenuModel::remaster_languages_offered() const
+{
+    return backend_.remaster_found() && backend_.remaster_switch(LOM_REMASTER_SWITCH_ALL) && backend_.remaster_switch_available(LOM_REMASTER_SWITCH_TEXT);
+}
+
+std::vector<std::string> MenuModel::language_choices() const
+{
+    std::vector<std::string> choices = {static_cast<const char*>(language_original)};
+
+    for (std::size_t i = 0; remaster_languages_offered() && i < std::size(languages); ++i)
+    {
+        choices.push_back(static_cast<const char*>(languages[i]));
     }
 
-    backend_.set_text_language(LOM_REMASTER_TEXT_ENGLISH);
+    for (int i = 0; backend_.remaster_switch_available(LOM_REMASTER_SWITCH_TEXT) && i < backend_.language_pack_count(); ++i)
+    {
+        choices.push_back(backend_.language_pack_name(i));
+    }
+
+    return choices;
+}
+
+int MenuModel::language_chosen() const
+{
+    const int remaster = remaster_languages_offered() ? static_cast<int>(std::size(languages)) : 0;
+    const int pack = backend_.remaster_switch_available(LOM_REMASTER_SWITCH_TEXT) ? backend_.language_pack_chosen() : -1;
+
+    if (pack >= 0)
+    {
+        return 1 + remaster + pack;
+    }
+
+    return remaster && backend_.remaster_switch(LOM_REMASTER_SWITCH_TEXT) ? std::clamp(backend_.text_language(), 1, remaster) : 0;
+}
+
+void MenuModel::choose_language(int index)
+{
+    const int remaster = remaster_languages_offered() ? static_cast<int>(std::size(languages)) : 0;
+    backend_.choose_language_pack(index > remaster ? index - remaster - 1 : -1);
+    backend_.set_remaster_switch(LOM_REMASTER_SWITCH_TEXT, index >= 1 && index <= remaster);
+
+    if (index >= 1 && index <= remaster)
+    {
+        backend_.set_text_language(index);
+    }
 }
 
 void MenuModel::change_display(const MenuRow& row, int step)
@@ -914,7 +958,15 @@ void MenuModel::change(const MenuRow& row, int step)
         break;
 
     case MenuCategory::General:
-        backend_.set_pause_unfocused(!backend_.pause_unfocused());
+        if (row.label == language_label)
+        {
+            choose_language(wrap(language_chosen(), step, static_cast<int>(language_choices().size())));
+        }
+        else
+        {
+            backend_.set_pause_unfocused(!backend_.pause_unfocused());
+        }
+
         break;
 
     case MenuCategory::Remaster:

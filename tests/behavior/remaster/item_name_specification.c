@@ -2,6 +2,7 @@
 #include "lom_native_env.h"
 #include "lom_native_remaster.h"
 #include "lom_native_text.h"
+#include "lom_native_text_pack.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -41,6 +42,10 @@ static RemasterWord s_german_named[] = {{"wpn_10", "Erdspalter"}, {"arm_05", "Pe
 static RemasterWord s_french_words[] = {{"wpn_00:", "Couteau"}, {"mtr_00:", "Menos"}};
 static RemasterWord s_spanish_words[] = {{"wpn_00:", "Daga"}, {"mtr_00:", "Menos"}};
 static int s_text = LOM_REMASTER_TEXT_GERMAN;
+static const char* s_remaster_folder = REMASTER_FOLDER;
+static LomTextPackString s_pack_words[2] = {{"mtr_00:", "Menos"}, {"wpn_00:", "Faca"}};
+static LomTextPackTable s_pack_tables[1] = {{"name", s_pack_words, 2}};
+static LomTextPack s_pack = {"pt-BR", "Portugu\xC3\xAAs (Brasil)", "{type} de {material}", s_pack_tables, 1};
 static const char* s_saved_name = "Menos Knife";
 static unsigned char s_workshop[0x120];
 static const unsigned char* s_name;
@@ -141,7 +146,7 @@ static void when_the_game_shows_an_items_name(void)
     the_remaster_has_text("ES_ES", s_spanish_words, 2, NULL, 0);
     the_disc_has_the_workshop();
     snprintf(text, sizeof(text), "%d", s_text);
-    setenv(LOM_ENV_REMASTER_ROOT, REMASTER_FOLDER, 1);
+    setenv(LOM_ENV_REMASTER_ROOT, s_remaster_folder, 1);
     setenv(LOM_ENV_REMASTER_TEXT, text, 1);
     lom_native_cd_set_disc_root(DISC);
     lom_native_remaster_initialize();
@@ -248,6 +253,37 @@ SPECIFICATION(keeps_the_ps1_names_with_the_ps1_text, "Item name should keep the 
     when_the_game_shows_an_items_name();
 
     CHECK(strcmp((const char*)s_name, "Menos Knife") == 0);
+}
+
+/**
+ * @brief Given a Portuguese language pack whose made items go type first, and no Remaster; when the game shows a made
+ *        item's name; then it's joined the pack's way.
+ */
+SPECIFICATION(names_made_items_the_packs_way, "Item name should join a made item's material and type the way a language pack says")
+{
+    s_remaster_folder = "/nowhere";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Faca de Menos") == 0);
+    CHECK(lom_native_text_type_first() == 1);
+}
+
+/**
+ * @brief Given a language pack whose made items go material first; when the game asks which goes first; then it's the
+ *        material.
+ */
+SPECIFICATION(puts_the_material_first_when_the_pack_does, "Item name should put the material first when a language pack does")
+{
+    s_remaster_folder = "/nowhere";
+    s_pack.item_names = "{material} {type}";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Menos Faca") == 0);
+    CHECK(lom_native_text_type_first() == 0);
 }
 
 int main(int argc, char** argv)
