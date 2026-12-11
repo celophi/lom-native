@@ -612,12 +612,12 @@ static int export_scene_templates(RemasterTextExport* e, const unsigned char* da
         return 0;
     }
 
-    const uint32_t records = remaster_text_read_word(data + SCENE_RECORDS), next = remaster_text_read_word(data + SCENE_RECORDS + 4);
-    const uint32_t count = records < next && next <= size ? remaster_text_read_word(data + records) / 4 : 0;
+    const uint64_t records = remaster_text_read_word(data + SCENE_RECORDS), next = remaster_text_read_word(data + SCENE_RECORDS + 4);
+    const uint32_t count = records + 4 <= next && next <= size ? remaster_text_read_word(data + records) / 4 : 0;
 
-    for (uint32_t i = 0; i < count && records + i * 4 + 4 <= next; ++i)
+    for (uint32_t i = 0; i < count && records + (uint64_t)i * 4 + 4 <= next; ++i)
     {
-        const uint32_t at = records + remaster_text_read_word(data + records + i * 4);
+        const uint64_t at = records + remaster_text_read_word(data + records + (uint64_t)i * 4);
 
         if (at + 4 > next || (data[at] | data[at + 1] << 8) != ITEM_TEMPLATE_RECORDS)
         {

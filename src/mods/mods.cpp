@@ -660,7 +660,7 @@ int lom_native_mods_start(const char* game_serial)
 
 void lom_native_mods_stop(void)
 {
-    lom_native_text_pack_offer(nullptr, 0);
+    lom_native_text_pack_forget();
     lom::mods::mod_edits().clear_all();
     lom_native_switch_clear_mods();
     lom_native_mod_toggles_reset();

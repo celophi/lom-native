@@ -427,6 +427,20 @@ static void free_export(RemasterTextExport* e)
     memset(e, 0, sizeof(*e));
 }
 
+RemasterTextExport* remaster_text_export_new(void)
+{
+    return calloc(1, sizeof(RemasterTextExport));
+}
+
+void remaster_text_export_free(RemasterTextExport* e)
+{
+    if (e)
+    {
+        free_export(e);
+        free(e);
+    }
+}
+
 /**
  * @brief Make a language pack of what an export found, handing it its strings.
  * @param e The export, emptied.

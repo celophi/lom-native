@@ -15,6 +15,7 @@ const char* const remaster_text_fonts[REMASTER_TEXT_LANGUAGES] = {NULL, NULL, NU
 
 static unsigned char* s_data;
 static unsigned s_pack_generation;
+static unsigned s_pack_forgotten;
 LomPsb remaster_text_psb;
 RemasterTextSource remaster_text_source;
 int remaster_text_language = -1;
@@ -47,6 +48,7 @@ int remaster_text_open(int language)
         if (language == LOM_NATIVE_TEXT_PACK)
         {
             s_pack_generation = generation;
+            s_pack_forgotten = lom_native_text_pack_forgotten();
             remaster_text_source.pack = lom_native_text_pack();
             return remaster_text_active();
         }
@@ -75,7 +77,7 @@ int remaster_text_active(void)
 {
     if (remaster_text_source.pack)
     {
-        return remaster_text_source.pack == lom_native_text_pack();
+        return s_pack_forgotten == lom_native_text_pack_forgotten();
     }
 
     return s_data != NULL;

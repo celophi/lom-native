@@ -563,7 +563,8 @@ class MenuModel
 
     /**
      * @brief Put the game's text in one of language_choices(): a pack's turns the Remaster's text off, so the PS1's is
-     *        what's left if the pack's mod is turned off.
+     *        what's left if the pack's mod is turned off. The PS1's, while the Remaster's languages aren't offered,
+     *        leaves its text switch as it is, for when they are again.
      * @param index Which.
      */
     void choose_language(int index);

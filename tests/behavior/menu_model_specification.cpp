@@ -611,7 +611,7 @@ static void general_has_only_pausing()
 /**
  * @brief Check General's Language chooses the game's text: the PS1's, the Remaster's languages while it's on, then each
  *        language pack the mods that are on bring, by its own name; a pack's turns the Remaster's text off, and a
- *        Remaster language takes the pack away. A pack whose mod is off shows as the PS1's text, and with a game that
+ *        Remaster language takes the pack away. The PS1's, while the Remaster is off, leaves its text as it was. A pack whose mod is off shows as the PS1's text, and with a game that
  *        can only show its own text, as on the Japanese disc, there's no Language row.
  */
 static void general_chooses_the_language()
@@ -643,6 +643,13 @@ static void general_chooses_the_language()
           menu.rows()[0].value == "Chinese (Traditional)");
 
     game.switches[LOM_REMASTER_SWITCH_ALL] = false;
+    game.chosen_pack = "es";
+    menu.point(MenuCategory::General, 0);
+    CHECK(menu.rows()[0].value == "Espa\xC3\xB1ol");
+    press(menu, MenuInput::Right);
+    CHECK(game.chosen_pack.empty() && game.switches[LOM_REMASTER_SWITCH_TEXT] && game.language == LOM_REMASTER_TEXT_CHINESE_TRADITIONAL &&
+          menu.rows()[0].value == "Original (PS1)");
+
     menu.point(MenuCategory::General, 0);
     CHECK(menu.rows()[0].value == "Original (PS1)");
     press(menu, MenuInput::Right);

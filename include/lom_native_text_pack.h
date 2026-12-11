@@ -92,6 +92,18 @@ extern "C"
     unsigned lom_native_text_pack_generation(void);
 
     /**
+     * @brief Forget the packs offered, as their mods stop and let them go: none is offered or in use any more.
+     */
+    void lom_native_text_pack_forget(void);
+
+    /**
+     * @brief A number that changes each time the packs offered are forgotten, so what still reads one it was given
+     *        knows to stop.
+     * @return The number.
+     */
+    unsigned lom_native_text_pack_forgotten(void);
+
+    /**
      * @brief Find one of a pack's tables.
      * @param pack The pack.
      * @param name The table's name.

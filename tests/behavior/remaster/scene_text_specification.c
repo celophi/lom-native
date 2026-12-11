@@ -2,6 +2,7 @@
 #include "lom_native_env.h"
 #include "lom_native_ps1_memory.h"
 #include "lom_native_remaster.h"
+#include "lom_native_text.h"
 #include "lom_native_text_pack.h"
 #include "main/cdrom.h"
 
@@ -45,6 +46,7 @@ static unsigned char s_scene[256];
 static size_t s_scene_size;
 static unsigned char* s_loaded;
 static int s_loaded_size;
+static void (*s_after_reading)(void);
 
 /**
  * @brief Put in a fake of each provider a scene's text uses, with the happy path's defaults: the Remaster in Steam's
@@ -143,6 +145,11 @@ static void when_the_game_reads_a_scene(void)
     lom_native_remaster_initialize();
     s_loaded = lom_native_ram + 0x80000;
     s_loaded_size = cdrom_queue_read(MENU_SCENE, s_loaded);
+
+    if (s_after_reading)
+    {
+        s_after_reading();
+    }
 }
 
 /**
@@ -151,6 +158,22 @@ static void when_the_game_reads_a_scene(void)
 static void a_language_pack_is_on(void)
 {
     lom_native_text_pack_use(&s_pack);
+}
+
+/**
+ * @brief Have the player pick the PS1's text in F1's Language, which puts the pack away.
+ */
+static void the_player_puts_the_pack_away(void)
+{
+    lom_native_text_pack_use(NULL);
+}
+
+/**
+ * @brief Stop the mods, as the game does when it closes, which lets their packs go.
+ */
+static void the_mods_stop(void)
+{
+    lom_native_text_pack_forget();
 }
 
 /**
@@ -293,6 +316,38 @@ SPECIFICATION(puts_a_pack_before_the_remaster, "Scene text should be a language 
 
     CHECK(memcmp(string_at(0), "\x19\x3Eh", 4) == 0);
     CHECK(strcmp(string_at(1), "Tchau") == 0);
+}
+
+/**
+ * @brief Given a language pack is on, the Remaster isn't installed, and the player puts the pack away once the scene is
+ *        read; when the game reads the scene; then the pack's letters are still in use, as the scene's strings have them
+ *        until the next one is read.
+ */
+SPECIFICATION(keeps_a_packs_letters_until_the_next_scene, "Scene text should keep a language pack's letters in use when the pack is put away until the next scene")
+{
+    s_remaster_folder = "/nowhere";
+    a_language_pack_is_on();
+    s_after_reading = the_player_puts_the_pack_away;
+
+    when_the_game_reads_a_scene();
+
+    CHECK(memcmp(string_at(0), "Ol\x19\x00", 5) == 0);
+    CHECK(lom_native_text_in_use());
+}
+
+/**
+ * @brief Given a language pack is on, the Remaster isn't installed, and the mods stop once the scene is read; when the
+ *        game reads the scene; then the pack's letters are no longer in use, as the pack is gone.
+ */
+SPECIFICATION(lets_a_packs_letters_go_when_the_mods_stop, "Scene text should stop using a language pack's letters when the mods stop")
+{
+    s_remaster_folder = "/nowhere";
+    a_language_pack_is_on();
+    s_after_reading = the_mods_stop;
+
+    when_the_game_reads_a_scene();
+
+    CHECK(!lom_native_text_in_use());
 }
 
 /**

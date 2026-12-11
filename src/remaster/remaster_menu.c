@@ -82,6 +82,7 @@ static int s_columns;
 static const char* const s_prompt_keys[LOM_MENU_PROMPT_COUNT] = {"mcapt_67", "mcapt_68", "mcapt_69", "mcapt_70"};
 static unsigned char s_prompts[LOM_MENU_PROMPT_COUNT][PROMPT_BYTES];
 static int s_prompt_language = -1;
+static unsigned s_prompt_pack_generation;
 static int s_prompts_found;
 
 /**
@@ -214,12 +215,15 @@ static void find_prompts(void)
     const int strings = lom_native_text_language();
     const int language = strings == LOM_NATIVE_TEXT_PACK ? strings : text > LOM_REMASTER_TEXT_PS1 ? text : LOM_REMASTER_TEXT_ENGLISH;
 
-    if (language == s_prompt_language)
+    const unsigned generation = lom_native_text_pack_generation();
+
+    if (language == s_prompt_language && (language != LOM_NATIVE_TEXT_PACK || generation == s_prompt_pack_generation))
     {
         return;
     }
 
     s_prompt_language = language;
+    s_prompt_pack_generation = generation;
     memset(s_prompts, 0, sizeof(s_prompts));
 
     if (strings == LOM_NATIVE_TEXT_PACK && remaster_text_open(strings) && read_prompts(&remaster_text_source))

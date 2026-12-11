@@ -25,15 +25,15 @@ std::unique_ptr<TextPackFile> TextPackFile::read(const std::filesystem::path& fo
     const std::optional<std::uintmax_t> size = mod_files_provider().size(path);
     std::string bytes;
 
-    if (!size || !mod_files_provider().read(path, bytes))
+    if (size && *size > max_pack_bytes)
     {
-        error = "its language pack " + text.file + " can't be read";
+        error = "its language pack " + text.file + " is bigger than 32 MB";
         return nullptr;
     }
 
-    if (*size > max_pack_bytes)
+    if (!size || !mod_files_provider().read(path, bytes))
     {
-        error = "its language pack " + text.file + " is bigger than 32 MB";
+        error = "its language pack " + text.file + " can't be read";
         return nullptr;
     }
 

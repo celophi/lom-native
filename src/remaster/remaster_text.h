@@ -135,6 +135,8 @@ int remaster_text_open(int language);
 /**
  * @brief Check whether one of the Remaster's languages or a language pack is open, so its text, and the extra letters
  *        it needs, are in use.
+ * @note It stays open when the player picks another language, until remaster_text_open opens that one with the next
+ *       room, as the text already on screen was made from it. A pack also stops being open when the mods stop.
  * @return 1 when one is; 0 when the game's text is the PS1's.
  */
 int remaster_text_active(void);
@@ -224,6 +226,18 @@ int remaster_text_convert(const char* s, unsigned char* out, int room);
 int remaster_text_markup(const unsigned char* ps1, const unsigned char* limit, char* out, size_t room);
 
 typedef struct RemasterTextExport RemasterTextExport;
+
+/**
+ * @brief Start an export with nothing in it and no font, for exporting a part of the disc's text on its own.
+ * @return The export, to free with remaster_text_export_free(), or NULL when there's no memory.
+ */
+RemasterTextExport* remaster_text_export_new(void);
+
+/**
+ * @brief Free an export remaster_text_export_new() started, and what it has made.
+ * @param e The export, or NULL.
+ */
+void remaster_text_export_free(RemasterTextExport* e);
 
 /**
  * @brief Write PS1 text with each run of letters the North American disc packs it with spelled out, as FIELD draws

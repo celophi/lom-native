@@ -1477,6 +1477,74 @@ static int text_json()
     return 0;
 }
 
+/**
+ * @brief Check that with 64 languages offered, as many as F1's Language holds, a later pack in one of them still takes
+ *        the earlier one's place, and a pack in a 65th language is left out.
+ * @return 0. A failed check stops the test.
+ */
+static int text_offer()
+{
+    static char languages[65][8];
+    static LomTextPack packs[66];
+    const LomTextPack* offered[66];
+
+    for (int i = 0; i < 65; ++i)
+    {
+        std::snprintf(languages[i], sizeof(languages[i]), "x%02d", i);
+        packs[i] = {languages[i], languages[i], "{material}{type}", nullptr, 0};
+    }
+
+    packs[65] = {languages[0], "Later", "{material}{type}", nullptr, 0};
+
+    for (int i = 0; i < 64; ++i)
+    {
+        offered[i] = &packs[i];
+    }
+
+    offered[64] = &packs[64];
+    offered[65] = &packs[65];
+    lom_native_text_pack_offer(offered, 66);
+
+    CHECK(lom_native_text_pack_count() == 64);
+    CHECK(lom_native_text_pack_at(0) == &packs[65] && lom_native_text_pack_at(63) == &packs[63]);
+    lom_native_text_pack_offer(nullptr, 0);
+    return 0;
+}
+
+/**
+ * @brief Check a language pack bigger than 32 MB is refused for its size before any of it is read.
+ * @return 0. A failed check stops the test.
+ */
+static int text_too_big()
+{
+    class BigFiles : public ModFilesProviderFake
+    {
+      public:
+        bool read(const std::filesystem::path& path, std::string& bytes) override
+        {
+            ++reads;
+            return ModFilesProviderFake::read(path, bytes);
+        }
+
+        std::optional<std::uintmax_t> size(const std::filesystem::path&) override
+        {
+            return std::uintmax_t{33} * 1024 * 1024;
+        }
+
+        int reads = 0;
+    };
+
+    BigFiles files;
+    files.add_file("big/text/big.json", "{}");
+    const lom::mods::ModText text = {"text/big.json", "xx", "Big", "{material}{type}"};
+    std::string error;
+    const std::unique_ptr<lom::mods::TextPackFile> read = lom::mods::TextPackFile::read("big", text, error);
+
+    CHECK_DETAIL(!read && error.find("bigger than 32 MB") != std::string::npos, error.c_str());
+    CHECK(files.reads == 0);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     CHECK(argc == 4);
@@ -1487,7 +1555,7 @@ int main(int argc, char** argv)
         {"examples", examples},   {"notices", notices},     {"surface", surface}, {"cards", cards}, {"games", games},
         {"relations", relations}, {"toggles", toggles},     {"options", options}, {"api5", api5},   {"seeds", seeds},
         {"files", files},         {"artifacts", artifacts}, {"scenes", scenes}, {"game-data", game_data}, {"edits", edits},
-        {"options-kept", options_kept}, {"text", text}, {"text-json", text_json},
+        {"options-kept", options_kept}, {"text", text}, {"text-json", text_json}, {"text-offer", text_offer}, {"text-too-big", text_too_big},
     };
     const auto found = cases.find(argv[1]);
 

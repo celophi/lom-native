@@ -1097,9 +1097,15 @@ static int page_markup(const RemasterTextExport* e, const unsigned char* data, s
 {
     static unsigned char spelled[MAX_STRING_BYTES + 1], words[MAX_STRING_BYTES + 1];
     static char line[MAX_STRING_BYTES * 8 + 1];
-    const uint32_t section = remaster_text_read_word(data + PAGE_TEXT_SECTION);
     size_t length = 0;
     int open = 0, blanks = 0, ends_paragraph = 0, first = 1;
+
+    if (size < PAGE_TEXT_SECTION + 4)
+    {
+        return -1;
+    }
+
+    const uint64_t section = remaster_text_read_word(data + PAGE_TEXT_SECTION);
 
     if (section + PAGE_LINES * 2 > size)
     {
@@ -1110,7 +1116,7 @@ static int page_markup(const RemasterTextExport* e, const unsigned char* data, s
 
     for (int i = 0; i < PAGE_LINES; ++i)
     {
-        const uint32_t at = section + half(data + section + i * 2);
+        const uint64_t at = section + half(data + section + i * 2);
 
         if (at >= size || remaster_text_export_spell(e, data + at, data + size, spelled, sizeof(spelled)) != 0)
         {

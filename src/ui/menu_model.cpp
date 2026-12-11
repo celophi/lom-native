@@ -878,6 +878,12 @@ void MenuModel::choose_language(int index)
 {
     const int remaster = remaster_languages_offered() ? static_cast<int>(std::size(languages)) : 0;
     backend_.choose_language_pack(index > remaster ? index - remaster - 1 : -1);
+
+    if (!remaster && index == 0)
+    {
+        return;
+    }
+
     backend_.set_remaster_switch(LOM_REMASTER_SWITCH_TEXT, index >= 1 && index <= remaster);
 
     if (index >= 1 && index <= remaster)

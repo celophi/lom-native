@@ -10,6 +10,8 @@ static const LomTextPack* s_pack;
 
 static unsigned s_generation;
 
+static unsigned s_forgotten;
+
 static const LomTextPack* s_offered[MAX_OFFERED];
 
 static size_t s_offered_count;
@@ -35,13 +37,18 @@ void lom_native_text_pack_offer(const LomTextPack* const* packs, size_t count)
 {
     s_offered_count = 0;
 
-    for (size_t i = 0; packs && i < count && s_offered_count < MAX_OFFERED; ++i)
+    for (size_t i = 0; packs && i < count; ++i)
     {
         size_t at = 0;
 
         while (at < s_offered_count && strcmp(s_offered[at]->language, packs[i]->language) != 0)
         {
             ++at;
+        }
+
+        if (at == MAX_OFFERED)
+        {
+            continue;
         }
 
         s_offered[at] = packs[i];
@@ -95,6 +102,17 @@ const LomTextPack* lom_native_text_pack(void)
 unsigned lom_native_text_pack_generation(void)
 {
     return s_generation;
+}
+
+void lom_native_text_pack_forget(void)
+{
+    lom_native_text_pack_offer(NULL, 0);
+    ++s_forgotten;
+}
+
+unsigned lom_native_text_pack_forgotten(void)
+{
+    return s_forgotten;
 }
 
 /**
