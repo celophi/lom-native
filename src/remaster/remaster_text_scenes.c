@@ -11,19 +11,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-/**
- * @brief Say how many bytes of arguments follow a PS1 text code.
- * @param code The code.
- * @return 2 for code 18, 1 for the codes with one, otherwise 0.
- */
-static int argument_bytes(unsigned code)
+int remaster_text_argument_bytes(unsigned code)
 {
     if (code == 18)
     {
         return 2;
     }
 
-    return code == TEXT_SPACES || code == TEXT_DELAY || code == TEXT_MACRO || code == TEXT_COLOR || (code >= TEXT_EXTRA && code <= TEXT_WIDE);
+    return code == TEXT_SPACES || code == TEXT_DELAY || code == TEXT_MACRO || code == TEXT_COLOR || code == TEXT_EXTRA || code == TEXT_WIDE;
 }
 
 int remaster_text_ps1_length(const unsigned char* s, const unsigned char* limit)
@@ -33,7 +28,7 @@ int remaster_text_ps1_length(const unsigned char* s, const unsigned char* limit)
     while (p < limit)
     {
         const unsigned code = *p;
-        p += 1 + argument_bytes(code);
+        p += 1 + remaster_text_argument_bytes(code);
 
         if (code == TEXT_END || code == TEXT_FINISH)
         {
@@ -108,9 +103,9 @@ static int ps1_choice_order(const unsigned char* s, const unsigned char* limit)
     {
         const unsigned code = s[i];
 
-        if (argument_bytes(code))
+        if (remaster_text_argument_bytes(code))
         {
-            i += argument_bytes(code);
+            i += remaster_text_argument_bytes(code);
         }
         else if (code == TEXT_CHOICE)
         {
@@ -154,9 +149,9 @@ static int choice_count(const unsigned char* s, int length)
         {
             i += 2;
         }
-        else if (argument_bytes(code))
+        else if (remaster_text_argument_bytes(code))
         {
-            i += argument_bytes(code);
+            i += remaster_text_argument_bytes(code);
         }
         else if (code == TEXT_CHOICE)
         {
@@ -281,7 +276,7 @@ static int find_scene_table(const char* disc_name, char* name, size_t name_size,
 
     name[length] = 0;
 
-    if (lom_psb_member(&remaster_text_psb, remaster_text_psb.root, name, table) == 0)
+    if (remaster_text_table(&remaster_text_source, name, table) == 0)
     {
         return 0;
     }
@@ -292,12 +287,14 @@ static int find_scene_table(const char* disc_name, char* name, size_t name_size,
     }
 
     name[length - 1] = (char)(name[length - 1] - 'a' + 'A');
-    return lom_psb_member(&remaster_text_psb, remaster_text_psb.root, name, table) == 0 ? 0 : -1;
+    return remaster_text_table(&remaster_text_source, name, table) == 0 ? 0 : -1;
 }
 
 /**
  * @brief Check that the Remaster's table has a string for each of the scene's,
- *        allowing it one fewer when the PS1's last string is empty.
+ *        allowing it one fewer when the PS1's last string is empty. A language
+ *        pack's keys are the PS1's own strings' numbers, so it needn't line up:
+ *        each string it has is used, and each it leaves out stays the PS1's.
  * @param scene The scene, with its table, strings and count.
  * @return How many of the scene's strings the table has, or -1 when the two
  *         don't line up.
@@ -313,15 +310,20 @@ static int remaster_string_count(const SceneText* scene)
         return -1;
     }
 
+    if (remaster_text_source.pack)
+    {
+        return count;
+    }
+
     int remaster_count = count;
     snprintf(key, sizeof(key), "%d", count - 1);
 
-    if (lom_psb_member(&remaster_text_psb, scene->table, key, &value) != 0)
+    if (remaster_text_member(&remaster_text_source, scene->table, key, &value) != 0)
     {
         const uint32_t last = (uint32_t)(scene->strings[(count - 1) * 2] | scene->strings[(count - 1) * 2 + 1] << 8);
         snprintf(key, sizeof(key), "%d", count - 2);
 
-        if (count < 2 || last >= scene->span || scene->strings[last] != TEXT_END || lom_psb_member(&remaster_text_psb, scene->table, key, &value) != 0)
+        if (count < 2 || last >= scene->span || scene->strings[last] != TEXT_END || remaster_text_member(&remaster_text_source, scene->table, key, &value) != 0)
         {
             return -1;
         }
@@ -330,7 +332,7 @@ static int remaster_string_count(const SceneText* scene)
     }
 
     snprintf(key, sizeof(key), "%d", count);
-    return lom_psb_member(&remaster_text_psb, scene->table, key, &value) == 0 ? -1 : remaster_count;
+    return remaster_text_member(&remaster_text_source, scene->table, key, &value) == 0 ? -1 : remaster_count;
 }
 
 /**
@@ -346,37 +348,40 @@ static int remaster_string_count(const SceneText* scene)
  */
 static int convert_scene_string(const SceneText* scene, int i, uint32_t offset, unsigned char* converted)
 {
-    static int s_log = -1;
     char reordered[MAX_STRING_BYTES * 2];
     char platform[MAX_STRING_BYTES * 2];
     char key[16];
+    char why[160];
     size_t value;
     const char* text = NULL;
     int n = -1;
 
     snprintf(key, sizeof(key), "%d", i);
 
-    if (i < scene->remaster_count && lom_psb_member(&remaster_text_psb, scene->table, key, &value) == 0 && (text = lom_psb_string(&remaster_text_psb, value)))
+    if (i < scene->remaster_count && remaster_text_member(&remaster_text_source, scene->table, key, &value) == 0 &&
+        (text = remaster_text_string(&remaster_text_source, value)))
     {
         const int order = offset < scene->span ? ps1_choice_order(scene->strings + offset, scene->limit) : 0;
         const char* one = remaster_text_one_platform(text, platform, sizeof(platform));
-        n = one ? remaster_text_convert(choice_order(one, order, reordered, sizeof(reordered)), converted, MAX_STRING_BYTES) : -1;
+        const char* ordered = one ? choice_order(one, order, reordered, sizeof(reordered)) : NULL;
+        n = ordered ? remaster_text_convert(ordered, converted, MAX_STRING_BYTES) : -1;
 
-        if (n > 0 && offset < scene->span &&
-            choice_count(converted, n) != choice_count(scene->strings + offset, remaster_text_ps1_length(scene->strings + offset, scene->limit)))
+        if (n <= 0)
         {
-            n = -1;
+            remaster_text_refuse(scene->name, key, ordered && remaster_text_convert_why(ordered, MAX_STRING_BYTES, why, sizeof(why)) ? why : "it's too long");
         }
-    }
+        else if (offset < scene->span)
+        {
+            const int mine = choice_count(converted, n);
+            const int own = choice_count(scene->strings + offset, remaster_text_ps1_length(scene->strings + offset, scene->limit));
 
-    if (s_log < 0)
-    {
-        s_log = lom_native_env_on(LOM_ENV_REMASTER_TEXT_LOG);
-    }
-
-    if (s_log && n <= 0)
-    {
-        fprintf(stderr, "[lom-native] Text %s %d keeps the PS1's: %s\n", scene->name, i, text ? text : "(none)");
+            if (mine != own)
+            {
+                snprintf(why, sizeof(why), "it has %d choices (◎) and the game's has %d", mine, own);
+                remaster_text_refuse(scene->name, key, why);
+                n = -1;
+            }
+        }
     }
 
     if (n <= 0)
@@ -471,7 +476,7 @@ static void dump_scene_strings(const char* name, const unsigned char* built, int
     }
 
     char path[PATH_SIZE];
-    snprintf(path, sizeof(path), "%s/%s_%s.bin", dump, remaster_text_languages[remaster_text_language], name);
+    snprintf(path, sizeof(path), "%s/%s_%s.bin", dump, remaster_text_label(remaster_text_language), name);
     FILE* file = fopen(path, "wb");
 
     if (file)
@@ -486,7 +491,9 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
     char name[32];
     SceneText scene = {name};
 
-    if (!lom_native_remaster_text_in_use() || size < HEADER_WORDS * 4 || !remaster_text_open(lom_native_remaster_text_in_use()))
+    const int language = lom_native_text_language();
+
+    if (language == LOM_REMASTER_TEXT_PS1 || size < HEADER_WORDS * 4 || !remaster_text_open(language))
     {
         return size;
     }
@@ -526,6 +533,7 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
 
     if (at < 0)
     {
+        remaster_text_refuse(name, NULL, "its strings come to more than the 64 KB a scene has for them, so the whole scene stays English");
         free(built);
         return size;
     }
@@ -536,6 +544,7 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
 
     if ((size_t)(size + delta) > room)
     {
+        remaster_text_refuse(name, NULL, "the scene doesn't fit in memory with its strings, so it all stays English");
         free(built);
         return size;
     }
@@ -554,7 +563,10 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
         }
     }
 
-    fprintf(stderr, "[lom-native] The Remaster's %s text for %s, %d of %d strings.\n", remaster_text_languages[remaster_text_language], name, replaced,
-            scene.count);
+    if (!remaster_text_listening())
+    {
+        fprintf(stderr, "[lom-native] The %s text for %s, %d of %d strings.\n", remaster_text_label(remaster_text_language), name, replaced, scene.count);
+    }
+
     return size + delta;
 }

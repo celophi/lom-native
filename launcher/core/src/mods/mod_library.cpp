@@ -94,6 +94,17 @@ class LauncherModFiles : public mods::ModFilesProvider {
     bool write(const std::filesystem::path& path, const std::string& bytes) override {
         return AtomicFile::write(path, bytes, nullptr);
     }
+
+    /**
+     * @brief Make a folder through the launcher's files provider.
+     * @param path The folder.
+     * @return True when it's there.
+     */
+    bool make_folder(const std::filesystem::path& path) override {
+        std::error_code code;
+        files_provider().create_directories(path, code);
+        return files_provider().is_directory(path, code);
+    }
 };
 
 LauncherModFiles launcher_mod_files;

@@ -1,6 +1,6 @@
 # Modding
 
-You can change how the game plays with mods. It's early days, so there isn't a lot a mod can do yet, and what's here may still change. A mod can turn on some of the port's switches, and it can run Lua scripts that hook into the game.
+You can change how the game plays with mods. It's early days, so there isn't a lot a mod can do yet, and what's here may still change. A mod can turn on some of the port's switches, it can run Lua scripts that hook into the game, and it can bring a translation of the game's text.
 
 ## Using mods
 
@@ -15,6 +15,8 @@ Some mods can also be turned off and on while you play, from the Mods page in th
 If the game won't load a mod, the Mods window grays it out and says why. The same goes for the game: it says so on screen when it starts, and the reason is in the log.
 
 Some mods use a number called a seed, so the same seed always gives the same game. While one of those is on, the Mods window has a Seed box. A new game starts with the seed in it, so you can play one someone gave you, and if you leave it empty each new game gets its own. A game keeps its seed in its saves, so changing the box never changes a game you've already started. The Mods page in the game's menu (F1) shows the seed of the game you're playing.
+
+A mod can bring a translation, a language pack. Turn it on in the launcher, and its language shows up in the Language row on the General page of the game's menu (F1), where you pick it.
 
 A mod that runs scripts can change the game in ways your normal saves shouldn't see. So while one is on, your saves go in a folder of their own inside your save folder, one for each set of those mods. Turn them off and you're back to your normal saves.
 
@@ -62,6 +64,7 @@ author.hard-mode/
 | `in_game_toggle` | | `true` to give it a switch in the Mods page of the game's menu (F1). |
 | `options` | | Settings the player can choose in the Mods page of the game's menu (F1). See below. |
 | `seed` | | `true` if it needs a seed. See below. |
+| `text` | | A translation of the game's text. See [Language packs](#language-packs). |
 | `requires`, `optional`, `incompatible`, `load_after` | | How it goes with other mods. See below. |
 
 ### Ids and versions
@@ -439,6 +442,84 @@ Some choices have to stay the same for a whole game, like what a randomizer move
 
 No natural healing, which comes with lom-native, has two: what Continue does after a game over, and how much a party member who fell in a fight gets back up with.
 
+### Language packs
+
+A language pack is a mod that brings a translation of the game's text. It works on the North American version, with or without the Remaster. When it's on, its language shows up in the Language row on the General page of the game's menu (F1), next to the PS1's own text and, if you have the Remaster, its languages. The player picks it there, and the choice is kept. If they turn the mod off, the game goes back to the PS1's text until it's on again.
+
+The easiest way to start is from the game's own English, which lom can write out as a pack:
+
+```
+lom --export-text path/to/yourname.text-pt-br /path/to/extracted/disc
+```
+
+It needs the North American disc as an extracted folder, the same one `lom` takes when you run it without the launcher (or set `LOM_DISC_PATH` and leave it off). It makes the mod's folder, so the folder's name has to be a mod id, and it won't touch one that already has a `mod.json`. Inside you get a `mod.json` and `text/en.json`, with every string a pack can change: the dialogue, the menus, the shops, item and ability names, the encyclopedia and the rest. Rename the file, change the `text` part of `mod.json` to your language, and translate.
+
+```json
+{
+  "id": "yourname.text-pt-br",
+  "name": "Português (Brasil)",
+  "version": "1.0.0",
+  "game": "SLUS-01013",
+  "api": 7,
+  "in_game_toggle": true,
+  "text": {
+    "file": "text/pt-BR.json",
+    "language": "pt-BR",
+    "name": "Português (Brasil)",
+    "item_names": "{type} de {material}"
+  }
+}
+```
+
+| Field | | What it is |
+|---|---|---|
+| `file` | needed | The strings, a `.json` file inside the mod's folder. |
+| `language` | needed | The language's tag, like `pt-BR`, `it` or `es-419`. Two packs for the same language don't both show up: the one lower in the Mods window wins. |
+| `name` | needed | The language's name, as the Language row shows it. |
+| `item_names` | | How a made item's name goes together, with `{material}` and `{type}` in it once each. Leave it out for `"{material} {type}"`. |
+
+The file is the tables of strings, each a key and its text:
+
+```json
+{
+  "itemname": {
+    "itemname_27": "Fóssil"
+  },
+  "mon_sh00": {
+    "13": "Bem-vindo à loja de magia!"
+  }
+}
+```
+
+The tables are named the way the Remaster names its own, so the same layout works for both. A scene's table is named for its file (`mon_sh00` is `ANA/MAPINFO/MON_SH00.IMG`), with its strings numbered from 0. The game's words are in tables like `itemname`, keyed by their number in hex. The encyclopedia's pages are in `jt`. The names of the weapons, armor and instruments you buy or find are in `wpn`, `arm` and `ist`, and the materials and types a made item's name comes from are in `name`. Anything you leave out stays the game's English, so you can work through it a bit at a time.
+
+A few things to know as you translate:
+
+- Keep the marks and tags where they are. `\n` starts a new line. ▲, ▽ and ● wait for a button, and ★ is a short pause. ◎ comes before each choice, and a line with a different number of choices from the English stays English. 【主人公】, 【ＮＰＣ】 and the like are names the game fills in. `<color_N>` and `<color_clear>` change the text's color. `<ps1_XX>` is a code with no character of its own, so leave it as it is.
+- An encyclopedia page is paragraphs, each ending in ▼, and an empty one leaves a blank line. The game lays the page out again in its 12 lines, around its picture. A page that doesn't fit stays English.
+- The game can draw the letters Western European languages use: á, à, â, ä, ã, é, ñ, ç, ß, œ, æ, ¡, ¿, ª, º, « » and so on, curly quotes, dashes and …. Japanese, Korean, Chinese and other alphabets don't work in a pack yet. A string with a letter it can't draw stays English.
+- The English file joins a made item's words with no space ("MenosKnife"), and spells the bought and found ones the same way ("LorantKnife"), because that's how the disc has them. Yours don't have to be squeezed like that, so use spaces.
+- To see what didn't make it, check your pack (below). While you play, `LOM_REMASTER_TEXT_LOG=1` puts the same reasons in the log as the game comes to them.
+
+To check your pack against the game:
+
+```
+lom --check-text path/to/yourname.text-pt-br /path/to/extracted/disc
+```
+
+It reads your `mod.json` and strings the way the game does, then puts every string through the game the way it gets shown, in a second or so. It lists each one that would stay English and why: a letter the game can't draw, a tag or a name it doesn't know, a different number of choices from the English, an encyclopedia page that doesn't fit, an item's name with a new line in it. It also lists strings whose table or key the game doesn't have, which is usually a typo, since the game never shows those. Last, it says how many of the game's strings your pack doesn't have yet. It checks the encyclopedia's pages laid out beside the PS1's pictures; with the Remaster's HD encyclopedia on, the pictures are a little different, so a page that only just fits might not.
+
+```
+mon_sh00 "0": the game can't draw “ş” (U+015F)
+bon_b000 "5": it has 3 choices (◎) and the game's has 2
+jt "jt0001.mes": it doesn't fit in page 1's 12 lines
+nosuch "1": the game has no string with this table and key, so it's never shown
+
+Checked text/pt-BR.json, 24070 strings in pt-BR, against the game's 24243.
+3 stay English and 1 isn't used by the game, listed above.
+178 of the game's strings aren't in the pack, so they stay English too.
+```
+
 ### Working with other mods
 
 A mod can say how it goes with other mods. The game and the launcher both check this, and the order in the Mods window never changes because of it. The player decides the order, and gets told when something's off.
@@ -468,7 +549,7 @@ These four need `"api": 2`. A mod that uses them with `"api": 1` is refused, so 
 
 ### The mod API version
 
-`api` says which mod API your mod was made for. Each new version of the API only adds things, so a mod made for an older one keeps working. A mod that asks for a newer one than the lom-native it's on gets refused, with a note that it needs a newer lom-native. Right now there are six:
+`api` says which mod API your mod was made for. Each new version of the API only adds things, so a mod made for an older one keeps working. A mod that asks for a newer one than the lom-native it's on gets refused, with a note that it needs a newer lom-native. Right now there are seven:
 
 - `1`: switches, scripts, the first four hooks and the first ten lom calls above.
 - `2`: also `requires`, `optional`, `incompatible` and `load_after`.
@@ -476,6 +557,7 @@ These four need `"api": 2`. A mod that uses them with `"api": 1` is refused, so 
 - `4`: also `options`.
 - `5`: also `seed`, the `game_start`, `file_load` and `artifact_award` hooks, and `lom.game`, `lom.seed`, `lom.disc_file`, `lom.disc_files`, `lom.unpack`, `lom.bytes` and `lom.random`.
 - `6`: also `lom.edit` and `lom.scenes`, with the chests, doors, artifacts, monsters and their drops, and shops in a scene, `lom.overlay`, `lom.items` with item records, `lom.lands` and `lom.text`, and `lom.option` and `per_game` options.
+- `7`: also `text`, for a language pack.
 
 Use the lowest one that has everything your mod needs.
 

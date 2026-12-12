@@ -1,6 +1,7 @@
 #include "lom_native_draw.h"
 #include "lom_native_env.h"
 #include "lom_native_remaster.h"
+#include "lom_native_text_pack.h"
 #include "lom_native_widescreen.h"
 
 #include <libgpu.h>
@@ -108,6 +109,14 @@ static int s_hd_screens = 1;
 static int s_widescreen = 1;
 static int s_text = LOM_REMASTER_TEXT_ENGLISH;
 static int s_columns;
+static LomTextPackString s_portuguese_words[] = {{"mcapt_67", "Ver status"}, {"mcapt_68", "Armas"}, {"mcapt_69", "Armaduras"}, {"mcapt_70", "Instrumentos"}};
+static LomTextPackTable s_portuguese_tables[] = {{"menucapt", s_portuguese_words, 4}};
+static LomTextPack s_portuguese = {"pt-BR", "Portugu\xC3\xAAs (Brasil)", "{type} de {material}", s_portuguese_tables, 1};
+static LomTextPackString s_spanish_words[] = {{"mcapt_67", "Ver estado"}, {"mcapt_68", "Armas"}, {"mcapt_69", "Armaduras"}, {"mcapt_70", "Instrumentos"}};
+static LomTextPackTable s_spanish_tables[] = {{"menucapt", s_spanish_words, 4}};
+static LomTextPack s_spanish = {"es", "Espa\xC3\xB1ol", "{type} de {material}", s_spanish_tables, 1};
+static const LomTextPack* s_pack;
+static const LomTextPack* s_pack_picked_next;
 
 /**
  * @brief Put in a fake of each provider the ring menu uses, with the happy path's defaults: the Remaster in Steam's
@@ -169,6 +178,7 @@ static void open_the_menu(void)
     setenv(LOM_ENV_REMASTER_UI, hd_screens, 1);
     setenv(LOM_ENV_REMASTER_TEXT, text, 1);
     lom_native_remaster_initialize();
+    lom_native_text_pack_use(s_pack);
     lom_native_widescreen_set_enabled(s_widescreen);
     lom_draw_menu_begin();
     s_columns = lom_draw_menu_columns();
@@ -177,11 +187,18 @@ static void open_the_menu(void)
 static int s_tab[3][2];
 
 /**
- * @brief Open the ring menu, then ask where its tabs go, as MENU does as it lays the menu out.
+ * @brief Open the ring menu, then ask where its tabs go, as MENU does as it lays the menu out. When the player picks
+ *        another language pack first, the menu is opened, closed and opened again with it.
  */
 static void when_the_menu_opens(void)
 {
     open_the_menu();
+
+    if (s_pack_picked_next)
+    {
+        lom_native_text_pack_use(s_pack_picked_next);
+        lom_draw_menu_begin();
+    }
     lom_draw_menu_tab_xy(0, 2, &s_tab[0][0], &s_tab[0][1]);
     lom_draw_menu_tab_xy(1, 0, &s_tab[1][0], &s_tab[1][1]);
     lom_draw_menu_tab_xy(2, 0, &s_tab[2][0], &s_tab[2][1]);
@@ -256,6 +273,21 @@ SPECIFICATION(has_the_remasters_prompt_words, "Ring menu should show the Remaste
     CHECK(strcmp((const char*)lom_draw_menu_prompt(LOM_MENU_PROMPT_STATUS_VIEW), "Status View") == 0);
     CHECK(strcmp((const char*)lom_draw_menu_prompt(LOM_MENU_PROMPT_WEAPON), "Weapons") == 0);
     CHECK(strcmp((const char*)lom_draw_menu_prompt(LOM_MENU_PROMPT_ARMOR), "Armour") == 0);
+}
+
+/**
+ * @brief Given the Portuguese language pack is in use when the menu first opens, and the player picks the Spanish one
+ *        before opening it again; when the ring menu opens; then the words beside its prompts are the Spanish pack's.
+ */
+SPECIFICATION(has_the_prompt_words_of_the_pack_picked_next, "Ring menu should show the words of the language pack picked last beside its prompts")
+{
+    s_pack = &s_portuguese;
+    s_pack_picked_next = &s_spanish;
+
+    when_the_menu_opens();
+
+    CHECK(strcmp((const char*)lom_draw_menu_prompt(LOM_MENU_PROMPT_STATUS_VIEW), "Ver estado") == 0);
+    CHECK(strcmp((const char*)lom_draw_menu_prompt(LOM_MENU_PROMPT_WEAPON), "Armas") == 0);
 }
 
 /**

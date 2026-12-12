@@ -11,7 +11,8 @@
 
 #define FONT_LATIN "system/font/font_us.psb.m"
 #define FONT_FILE "system/font/font_%s.psb.m"
-#define TEXT_ASCENT 42
+#define TEXT_ASCENT 60
+#define DIALOG_BASELINE 42
 #define TEXT_BYTES 256
 #define LABEL_BYTES 384
 #define LINE_COLOUR '\x01'
@@ -714,8 +715,10 @@ void lom_remaster_text_window_scroll(int window)
 
 /**
  * @note A line's picture is its letters at the fonts' own size, so it's a 4.5th of that on the PS1's screen, scaled
- *       again when @p area is (a window opening or closing). Its top is the line's, which puts the fonts' baseline
- *       where the PS1 font's is. A line the fonts can't write keeps the PS1's lettering.
+ *       again when @p area is (a window opening or closing). It starts above the line, by the room the picture leaves
+ *       over the fonts' capitals for their accents, which puts the fonts' baseline where the PS1 font's is. Only a line
+ *       scrolling out of the window (@p clip_top below the line's top) is cut, at @p clip_top. A line the fonts can't
+ *       write keeps the PS1's lettering.
  */
 void lom_remaster_text_window_line(void* code, int words, int stride, int count, int window, int line, int clut, const int area[4], int span, int clip_top)
 {
@@ -737,18 +740,21 @@ void lom_remaster_text_window_line(void* code, int words, int stride, int count,
         return;
     }
 
-    const int x0 = area[0], y0 = area[1];
+    const int room =
+        (int)(((long long)(TEXT_ASCENT - DIALOG_BASELINE) * PS1_H * area[3] + (long long)HD_H * DIALOG_ROWS / 2) / ((long long)HD_H * DIALOG_ROWS));
+    const int x0 = area[0], y0 = area[1] - room;
     const int x1 = x0 + (int)(((long long)w * PS1_W * area[2] + (long long)HD_W * span / 2) / ((long long)HD_W * span));
     const int y1 = y0 + (int)(((long long)h * PS1_H * area[3] + (long long)HD_H * DIALOG_ROWS / 2) / ((long long)HD_H * DIALOG_ROWS));
+    const int clip = area[1] < clip_top ? clip_top : y0;
     int part[4] = {0, 0, w, h};
     int top = y0, placement = -1;
 
-    if (top < clip_top)
+    if (top < clip)
     {
-        const int cut = (int)(((long long)(clip_top - top) * HD_H * DIALOG_ROWS + (long long)PS1_H * area[3] / 2) / ((long long)PS1_H * area[3]));
+        const int cut = (int)(((long long)(clip - top) * HD_H * DIALOG_ROWS + (long long)PS1_H * area[3] / 2) / ((long long)PS1_H * area[3]));
         part[1] = cut;
         part[3] = h - cut;
-        top = clip_top;
+        top = clip;
     }
 
     if (part[3] > 0 && y1 > top)

@@ -738,7 +738,8 @@ static int32_t use_hd_map(unsigned char* data, int32_t size, size_t room, const 
 /**
  * @brief Look at each file the game reads: rebuild a scene file's strings in
  *        the chosen language, or, for a room's map, set up the Remaster's art
- *        for it when HD backgrounds are on.
+ *        for it when HD backgrounds are on. Without the Remaster, only the
+ *        strings, for a language pack.
  * @param resource The file's resource index.
  * @param data The file's bytes.
  * @param size Their size.
@@ -750,7 +751,7 @@ static int32_t replace_map(int32_t resource, unsigned char* data, int32_t size, 
     const char* disc_name = lom_native_cd_resource_name(resource);
     size_t length = disc_name ? strlen(disc_name) : 0;
 
-    if (disc_name && size > 0)
+    if (disc_name && size > 0 && s_found)
     {
         lom_remaster_effects_file(disc_name, data, (size_t)size);
     }
@@ -758,6 +759,11 @@ static int32_t replace_map(int32_t resource, unsigned char* data, int32_t size, 
     if (length > 16 && (strncmp(disc_name, "ANA/MAPINFO/", 12) == 0 || strncmp(disc_name, "ANA/INFO_", 9) == 0) && strcmp(disc_name + length - 4, ".IMG") == 0)
     {
         return lom_remaster_text_scene(disc_name, data, size, room);
+    }
+
+    if (!s_found)
+    {
+        return size;
     }
 
     if (data != (unsigned char*)LOAD_BUFFER_ADDRESS || length < 9 || strncmp(disc_name, "MAP/MAP", 7) != 0 ||
@@ -1001,6 +1007,8 @@ int lom_native_remaster_initialize(void)
     lom_native_remaster_set_text_supported(0);
 #endif
 
+    lom_native_cd_set_replacement(replace_map);
+
     if (s_found || !find_root())
     {
         return s_found;
@@ -1041,7 +1049,6 @@ int lom_native_remaster_initialize(void)
     }
 
     fprintf(stderr, "[lom-native] Using the Remaster's files in %s.\n", s_root);
-    lom_native_cd_set_replacement(replace_map);
 
     for (unsigned bits = 0; bits < 4; ++bits)
     {

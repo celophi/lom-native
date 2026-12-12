@@ -164,10 +164,9 @@
   "recordings_arranged": "Arrangiert",
   "remaster_effects_label": "Soundeffekte",
   "remaster_effects_help": "Die Aufnahmen der Soundeffekte aus dem Remaster. Gilt ab dem nächsten Effekt.",
-  "remaster_text_label": "Text",
-  "remaster_text_help": "Der überarbeitete Text des Remasters statt dem der PS1. Gilt ab dem nächsten Raum oder Menü.",
   "language_label": "Sprache",
-  "language_help": "In welcher Sprache des Remasters der Text ist. Gilt ab dem nächsten Raum oder Menü.",
+  "language_help": "Die Sprache des Spieltexts: der eigene der PS1, eine des Remasters, wenn es an ist, oder eine, die ein Mod mitbringt. Gilt ab dem nächsten Raum oder Menü.",
+  "language_original": "Original (PS1)",
   "language_english": "Englisch",
   "language_german": "Deutsch",
   "language_french": "Französisch",
@@ -177,5 +176,5 @@
   "language_chinese_simplified": "Chinesisch (vereinfacht)",
   "language_chinese_traditional": "Chinesisch (traditionell)",
   "restore_remaster_label": "Remaster-Standards wiederherstellen",
-  "restore_remaster_help": "Alles an, mit den originalen Aufnahmen und englischem Text."
+  "restore_remaster_help": "Alles an, mit den originalen Aufnahmen."
 }

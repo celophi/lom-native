@@ -675,14 +675,16 @@ static inline unsigned char* remaster_psb_picture_file(const RemasterPicture* pi
 }
 
 /**
- * @brief Build one of the Remaster's fonts with some letters in it, each a solid block as tall as the font's line and
- *        as wide as the letter goes along, sitting on the baseline, so a line of them is easy to measure.
+ * @brief Build one of the Remaster's fonts with some letters in it, each a solid block as wide as the letter goes along,
+ *        sitting on the baseline and reaching up past the usual top of a capital by @p rise, the way an accent on one
+ *        does, so a line of them is easy to measure.
  * @param letters The letters, in UTF-8, one after another, each ended by a 0, the list by another.
  * @param advance How far along each letter goes, in the font's pixels.
+ * @param rise How far above the usual top each letter reaches, in the font's pixels; 0 for none.
  * @param size Set to the file's size.
  * @return The file's bytes, which the caller frees.
  */
-static inline unsigned char* remaster_psb_font_file(const char* letters, int advance, size_t* size)
+static inline unsigned char* remaster_psb_font_file_rising(const char* letters, int advance, int rise, size_t* size)
 {
     enum
     {
@@ -691,6 +693,7 @@ static inline unsigned char* remaster_psb_font_file(const char* letters, int adv
     };
 
     RemasterPsbBuilder* builder = malloc(sizeof(*builder));
+    const int height = LINE + rise;
     int count = 0;
 
     for (const char* letter = letters; *letter; letter += strlen(letter) + 1)
@@ -699,8 +702,8 @@ static inline unsigned char* remaster_psb_font_file(const char* letters, int adv
     }
 
     const int width = count * advance;
-    unsigned char* atlas = malloc((size_t)width * LINE);
-    memset(atlas, 255, (size_t)width * LINE);
+    unsigned char* atlas = malloc((size_t)width * height);
+    memset(atlas, 255, (size_t)width * height);
     remaster_psb_start(builder);
     RemasterPsbNode* root = remaster_psb_object(builder);
     RemasterPsbNode* code = remaster_psb_add(root, "code", remaster_psb_object(builder));
@@ -708,8 +711,8 @@ static inline unsigned char* remaster_psb_font_file(const char* letters, int adv
     RemasterPsbNode* image = remaster_psb_add(source, NULL, remaster_psb_object(builder));
     remaster_psb_add(image, "type", remaster_psb_text(builder, "A8"));
     remaster_psb_add(image, "width", remaster_psb_number(builder, width));
-    remaster_psb_add(image, "height", remaster_psb_number(builder, LINE));
-    remaster_psb_add(image, "pixel", remaster_psb_chunk(builder, atlas, (size_t)width * LINE));
+    remaster_psb_add(image, "height", remaster_psb_number(builder, height));
+    remaster_psb_add(image, "pixel", remaster_psb_chunk(builder, atlas, (size_t)width * height));
     int x = 0;
 
     for (const char* letter = letters; *letter; letter += strlen(letter) + 1)
@@ -719,9 +722,9 @@ static inline unsigned char* remaster_psb_font_file(const char* letters, int adv
         remaster_psb_add(entry, "x", remaster_psb_number(builder, x));
         remaster_psb_add(entry, "y", remaster_psb_number(builder, 0));
         remaster_psb_add(entry, "w", remaster_psb_number(builder, advance));
-        remaster_psb_add(entry, "h", remaster_psb_number(builder, LINE));
+        remaster_psb_add(entry, "h", remaster_psb_number(builder, height));
         remaster_psb_add(entry, "width", remaster_psb_number(builder, advance));
-        remaster_psb_add(entry, "b", remaster_psb_number(builder, BASELINE));
+        remaster_psb_add(entry, "b", remaster_psb_number(builder, BASELINE + rise));
         x += advance;
     }
 
@@ -729,6 +732,19 @@ static inline unsigned char* remaster_psb_font_file(const char* letters, int adv
     free(atlas);
     free(builder);
     return file;
+}
+
+/**
+ * @brief Build one of the Remaster's fonts with some letters in it, each a solid block as tall as the font's line and
+ *        as wide as the letter goes along, sitting on the baseline, so a line of them is easy to measure.
+ * @param letters The letters, in UTF-8, one after another, each ended by a 0, the list by another.
+ * @param advance How far along each letter goes, in the font's pixels.
+ * @param size Set to the file's size.
+ * @return The file's bytes, which the caller frees.
+ */
+static inline unsigned char* remaster_psb_font_file(const char* letters, int advance, size_t* size)
+{
+    return remaster_psb_font_file_rising(letters, advance, 0, size);
 }
 
 #endif

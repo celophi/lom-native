@@ -63,6 +63,13 @@ class ModFilesProvider
      * @return True when it was written.
      */
     virtual bool write(const std::filesystem::path& path, const std::string& bytes) = 0;
+
+    /**
+     * @brief Make a folder, and the folders it's in, where they aren't there already.
+     * @param path The folder.
+     * @return True when it's there.
+     */
+    virtual bool make_folder(const std::filesystem::path& path) = 0;
 };
 
 /**

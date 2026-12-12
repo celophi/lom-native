@@ -1,4 +1,6 @@
 #include "lom_native_remaster.h"
+#include "lom_native_text.h"
+#include "lom_native_text_pack.h"
 #include "../gpu/hd_renderer_provider.h"
 #include "../gpu/hd_movie.h"
 
@@ -174,5 +176,15 @@ int lom_native_remaster_text_supported(void)
 
 int lom_native_remaster_text_in_use(void)
 {
-    return s_text_supported ? lom_native_remaster_text() : LOM_REMASTER_TEXT_PS1;
+    return s_text_supported && !lom_native_text_pack() ? lom_native_remaster_text() : LOM_REMASTER_TEXT_PS1;
+}
+
+int lom_native_text_language(void)
+{
+    if (!s_text_supported)
+    {
+        return LOM_REMASTER_TEXT_PS1;
+    }
+
+    return lom_native_text_pack() ? LOM_NATIVE_TEXT_PACK : lom_native_remaster_text();
 }

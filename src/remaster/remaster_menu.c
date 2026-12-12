@@ -82,6 +82,7 @@ static int s_columns;
 static const char* const s_prompt_keys[LOM_MENU_PROMPT_COUNT] = {"mcapt_67", "mcapt_68", "mcapt_69", "mcapt_70"};
 static unsigned char s_prompts[LOM_MENU_PROMPT_COUNT][PROMPT_BYTES];
 static int s_prompt_language = -1;
+static unsigned s_prompt_pack_generation;
 static int s_prompts_found;
 
 /**
@@ -166,15 +167,15 @@ static int icons_ready(void)
 }
 
 /**
- * @brief Read the prompts' words from one of the Remaster's text files.
- * @param psb The file.
+ * @brief Read the prompts' words from one of the Remaster's text files or a language pack.
+ * @param source The text.
  * @return Nonzero when it has them all.
  */
-static int read_prompts(const LomPsb* psb)
+static int read_prompts(const RemasterTextSource* source)
 {
     size_t group;
 
-    if (lom_psb_member(psb, psb->root, "menucapt", &group) != 0)
+    if (remaster_text_table(source, "menucapt", &group) != 0)
     {
         return 0;
     }
@@ -187,9 +188,16 @@ static int read_prompts(const LomPsb* psb)
 
         snprintf(key, sizeof(key), "%s:", s_prompt_keys[i]);
 
-        if ((lom_psb_member(psb, group, key, &value) != 0 && lom_psb_member(psb, group, s_prompt_keys[i], &value) != 0) ||
-            !(text = lom_psb_string(psb, value)) || remaster_text_convert(text, s_prompts[i], PROMPT_BYTES) < 0 || !s_prompts[i][0])
+        if ((remaster_text_member(source, group, key, &value) != 0 && remaster_text_member(source, group, s_prompt_keys[i], &value) != 0) ||
+            !(text = remaster_text_string(source, value)))
         {
+            return 0;
+        }
+
+        if (remaster_text_convert(text, s_prompts[i], PROMPT_BYTES) < 0 || !s_prompts[i][0])
+        {
+            char why[160];
+            remaster_text_refuse("menucapt", key, remaster_text_convert_why(text, PROMPT_BYTES, why, sizeof(why)) ? why : "it's empty");
             return 0;
         }
     }
@@ -211,33 +219,55 @@ static void find_prompts(void)
     s_prompts_found = 0;
 #else
     const int text = lom_native_remaster_text_in_use();
-    const int language = text > LOM_REMASTER_TEXT_PS1 ? text : LOM_REMASTER_TEXT_ENGLISH;
+    const int strings = lom_native_text_language();
+    const int language = strings == LOM_NATIVE_TEXT_PACK ? strings : text > LOM_REMASTER_TEXT_PS1 ? text : LOM_REMASTER_TEXT_ENGLISH;
 
-    if (language == s_prompt_language)
+    const unsigned generation = lom_native_text_pack_generation();
+
+    if (language == s_prompt_language && (language != LOM_NATIVE_TEXT_PACK || generation == s_prompt_pack_generation))
     {
         return;
     }
 
     s_prompt_language = language;
+    s_prompt_pack_generation = generation;
     memset(s_prompts, 0, sizeof(s_prompts));
 
-    if (text > LOM_REMASTER_TEXT_PS1 && remaster_text_active() && remaster_text_language == text)
+    if (strings == LOM_NATIVE_TEXT_PACK && remaster_text_open(strings) && read_prompts(&remaster_text_source))
     {
-        s_prompts_found = read_prompts(&remaster_text_psb);
+        s_prompts_found = 1;
         return;
     }
 
+    if (text > LOM_REMASTER_TEXT_PS1 && remaster_text_active() && remaster_text_language == text)
+    {
+        s_prompts_found = read_prompts(&remaster_text_source);
+        return;
+    }
+
+    memset(s_prompts, 0, sizeof(s_prompts));
     char path[PATH_SIZE];
     size_t size = 0;
     LomPsb psb;
     snprintf(path, sizeof(path), "%s/text/%s.psb.m", lom_native_remaster_root(), remaster_text_languages[LOM_REMASTER_TEXT_ENGLISH]);
     unsigned char* data = lom_remaster_load(path, &size);
-    s_prompts_found = data && lom_psb_open(&psb, data, size) == 0 && read_prompts(&psb);
+    const RemasterTextSource english = {&psb, NULL};
+    s_prompts_found = data && lom_psb_open(&psb, data, size) == 0 && read_prompts(&english);
 
     if (data)
     {
         lom_psb_close(&psb);
         free(data);
+    }
+#endif
+}
+
+void lom_remaster_menu_check_prompts(void)
+{
+#if !defined(VERSION_JP)
+    if (lom_native_text_language() == LOM_NATIVE_TEXT_PACK && remaster_text_open(LOM_NATIVE_TEXT_PACK))
+    {
+        read_prompts(&remaster_text_source);
     }
 #endif
 }

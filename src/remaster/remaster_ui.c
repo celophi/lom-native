@@ -24,8 +24,8 @@
 #define MAX_CHAIN 8
 #define TEXT_GREY 0xD8
 #define LINE_SHADOW 3
-#define LINE_HEIGHT 52
-#define LINE_BASELINE 42
+#define LINE_HEIGHT 70
+#define LINE_BASELINE 60
 #define LINE_COLOURS 10
 #define LINE_COLOUR '\x01'
 #define LINE_MOVE '\x02'

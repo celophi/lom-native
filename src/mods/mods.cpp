@@ -6,11 +6,13 @@
 #include "lom_native_notices.h"
 #include "lom_native_portable.h"
 #include "lom_native_switches.h"
+#include "lom_native_text_pack.h"
 #include "lom/launcher/common/sha256.h"
 #include "mod_files_provider.h"
 #include "mod_edits.h"
 #include "mod_manifest.h"
 #include "mod_scripts.h"
+#include "text_pack_file.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -54,6 +56,8 @@ struct LoadedMod
     int toggle = -1;
 
     std::vector<int> options;
+
+    std::unique_ptr<TextPackFile> pack;
 };
 
 std::vector<LoadedMod> s_loaded;
@@ -433,11 +437,31 @@ void save_toggles()
 }
 
 /**
+ * @brief Offer the language packs of the mods that are on, for F1's Language, which puts the one in the language the
+ *        player chose in use. It runs when the mods start and whenever the player turns one on or off in F1.
+ */
+void apply_text_pack()
+{
+    std::vector<const LomTextPack*> packs;
+
+    for (const LoadedMod& mod : s_loaded)
+    {
+        if (mod.pack && wanted(mod))
+        {
+            packs.push_back(mod.pack->pack());
+        }
+    }
+
+    lom_native_text_pack_offer(packs.data(), packs.size());
+}
+
+/**
  * @brief Apply a mod turned on or off in F1, then keep it that way in mods.ini.
  */
 void toggled()
 {
     apply_switches();
+    apply_text_pack();
     save_toggles();
 }
 
@@ -546,7 +570,24 @@ int lom_native_mods_start(const char* game_serial)
             continue;
         }
 
+        std::unique_ptr<TextPackFile> pack;
+
+        if (manifest->text)
+        {
+            pack = TextPackFile::read(mod, *manifest->text, error);
+
+            if (!pack)
+            {
+                refuse(id, error);
+                continue;
+            }
+
+            std::fprintf(stderr, "[lom-native] mods: %s brings a language pack (%s), %zu strings.\n", id.c_str(), manifest->text->language.c_str(),
+                         pack->string_count());
+        }
+
         s_loaded.push_back({std::move(*manifest), mod, mod_digest(mod), nullptr});
+        s_loaded.back().pack = std::move(pack);
     }
 
     drop_by_relations();
@@ -588,6 +629,7 @@ int lom_native_mods_start(const char* game_serial)
     lom_native_mod_options_set_listener(apply_switches);
     lom_native_mod_toggles_set_listener(toggled);
     apply_switches();
+    apply_text_pack();
 
     for (LoadedMod& mod : s_loaded)
     {
@@ -618,6 +660,7 @@ int lom_native_mods_start(const char* game_serial)
 
 void lom_native_mods_stop(void)
 {
+    lom_native_text_pack_forget();
     lom::mods::mod_edits().clear_all();
     lom_native_switch_clear_mods();
     lom_native_mod_toggles_reset();
