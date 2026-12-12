@@ -58,6 +58,7 @@ typedef struct
     unsigned char* out;
     int n, room;
     int language;
+    int full;
 } Output;
 
 /**
@@ -70,6 +71,7 @@ static int put(Output* o, int byte)
 {
     if (o->n + 2 > o->room)
     {
+        o->full = 1;
         return -1;
     }
 
@@ -524,12 +526,18 @@ static int put_markup(Output* o, const char* begin, const char* s, uint32_t c, i
  * @param language LOM_REMASTER_TEXT_* or LOM_NATIVE_TEXT_PACK: its CJK font, if it has one, and its buttons.
  * @param out Where to write the PS1 text.
  * @param room Bytes at @p out.
+ * @param stopped Set, when it can't be turned, to the character, tag or name in the string it can't show, or to NULL
+ *        when it doesn't fit; NULL for neither.
  * @return The PS1 text's length in bytes, or -1 when it has something the PS1 can't show or doesn't fit.
  */
-static int convert(const char* s, int language, unsigned char* out, int room)
+static int convert(const char* s, int language, unsigned char* out, int room, const char** stopped)
 {
     char platform[MAX_STRING_BYTES * 2];
-    Output o = {out, 0, room, language};
+    Output o = {out, 0, room, language, 0};
+    const char* unused;
+
+    stopped = stopped ? stopped : &unused;
+    *stopped = NULL;
 
     if (!(s = remaster_text_one_platform(s, platform, sizeof(platform))))
     {
@@ -568,6 +576,7 @@ static int convert(const char* s, int language, unsigned char* out, int room)
 
         if (used < 0)
         {
+            *stopped = o.full ? NULL : s;
             return -1;
         }
 
@@ -589,7 +598,86 @@ static int convert(const char* s, int language, unsigned char* out, int room)
 
 int remaster_text_convert(const char* s, unsigned char* out, int room)
 {
-    return convert(s, remaster_text_language, out, room);
+    return convert(s, remaster_text_language, out, room, NULL);
+}
+
+/**
+ * @brief Copy a tag or name out of a string, up to the mark that ends it, to say it in a sentence.
+ * @param s Where it starts.
+ * @param end The mark that ends it, like ">".
+ * @param out Where to write it.
+ * @param room Bytes at @p out.
+ * @return @p out.
+ */
+static const char* piece(const char* s, const char* end, char* out, size_t room)
+{
+    const char* found = strstr(s, end);
+    size_t length = found ? (size_t)(found - s) + strlen(end) : strlen(s);
+
+    if (length >= room)
+    {
+        length = room - 1;
+    }
+
+    while (length > 0 && (s[length] & 0xC0) == 0x80)
+    {
+        --length;
+    }
+
+    memcpy(out, s, length);
+    out[length] = 0;
+    return out;
+}
+
+const char* remaster_text_convert_why(const char* s, int room, char* why, size_t why_room)
+{
+    static unsigned char out[MAX_STRING_BYTES * 2];
+    const char* stopped = NULL;
+    char what[48];
+    int bytes = 0;
+
+    if (room > (int)sizeof(out))
+    {
+        room = (int)sizeof(out);
+    }
+
+    if (convert(s, remaster_text_language, out, room, &stopped) >= 0)
+    {
+        return NULL;
+    }
+
+    const uint32_t c = stopped ? remaster_text_next_char(stopped, &bytes) : 0;
+
+    if (!stopped)
+    {
+        snprintf(why, why_room, "it's too long: the game has room for %d bytes of its text here", room - 1);
+    }
+    else if (c == '<')
+    {
+        snprintf(why, why_room, "the game can't show the tag %s", piece(stopped, ">", what, sizeof(what)));
+    }
+    else if (remaster_text_starts(stopped, "【"))
+    {
+        snprintf(why, why_room, "the game has no name for %s", piece(stopped, "】", what, sizeof(what)));
+    }
+    else if (c == 0x2606)
+    {
+        snprintf(why, why_room, "☆ has to have a digit from 1 to 9 after it");
+    }
+    else if (c == '{' || c == '}')
+    {
+        snprintf(why, why_room, "write “%c” as <ps1_%02X>", (char)c, (unsigned)c);
+    }
+    else if (c < 32)
+    {
+        snprintf(why, why_room, "the game can't show the control character U+%04X", (unsigned)c);
+    }
+    else
+    {
+        snprintf(why, why_room, "the game can't draw “%.*s” (U+%04X)", bytes, stopped, (unsigned)c);
+    }
+
+    return why;
 }
 
 typedef struct
@@ -887,7 +975,7 @@ int remaster_text_markup(const unsigned char* ps1, const unsigned char* limit, c
         out[0] = 0;
         write_markup(&m, ps1, length, raw);
 
-        if (m.n < room && convert(out, LOM_NATIVE_TEXT_PACK, back, (int)sizeof(back)) == length && memcmp(back, ps1, (size_t)length) == 0)
+        if (m.n < room && convert(out, LOM_NATIVE_TEXT_PACK, back, (int)sizeof(back), NULL) == length && memcmp(back, ps1, (size_t)length) == 0)
         {
             return (int)m.n;
         }

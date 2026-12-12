@@ -61,6 +61,35 @@ extern RemasterTextSource remaster_text_source;
 
 extern int remaster_text_language;
 
+typedef struct
+{
+    void (*refused)(void* context, const char* table, const char* key, const char* why);
+    void (*read)(void* context, const LomTextPackString* string);
+    void* context;
+} RemasterTextListener;
+
+/**
+ * @brief Have what the text code turns down, and the language pack's strings it reads, told to a listener instead of
+ *        the log, for lom --check-text.
+ * @param listener The listener, which has to stay as it is until another is set; NULL to go back to the log.
+ */
+void remaster_text_listen(const RemasterTextListener* listener);
+
+/**
+ * @brief Say whether a listener is set, so the lines saying what each scene and table got are left out of the log.
+ * @return 1 when one is.
+ */
+int remaster_text_listening(void);
+
+/**
+ * @brief Say that a string the text has stays the PS1's, and why: to the listener, or with LOM_REMASTER_TEXT_LOG on,
+ *        to the log.
+ * @param table The table it's in.
+ * @param key Its key, or NULL when the whole table stays the PS1's.
+ * @param why Why, in a few words a translator can act on.
+ */
+void remaster_text_refuse(const char* table, const char* key, const char* why);
+
 /**
  * @brief Find one of the text's tables, like a scene's ("bon_1f00") or one of the menu's ("itemname").
  * @param source The text.
@@ -213,6 +242,17 @@ const char* remaster_text_one_platform(const char* s, char* out, size_t room);
 int remaster_text_convert(const char* s, unsigned char* out, int room);
 
 /**
+ * @brief Say why a string of the Remaster's markup can't be turned into the PS1's text codes, as
+ *        remaster_text_convert() would turn it: the first character, tag or name it can't show, or that it's too long.
+ * @param s The string, in UTF-8.
+ * @param room The bytes it has to fit in, as PS1 text.
+ * @param why Where to write why.
+ * @param why_room Bytes at @p why.
+ * @return @p why, or NULL when the string can be turned.
+ */
+const char* remaster_text_convert_why(const char* s, int room, char* why, size_t why_room);
+
+/**
  * @brief Turn PS1 text into the Remaster's markup, the other way from remaster_text_convert: what a language pack would
  *        have to say to show it just as it is. A code the markup has no mark, tag or field for is written as
  *        <ps1_XX>, its byte in hex, and so is a character that would otherwise read as markup ('<', '_', '{', '}').
@@ -289,6 +329,41 @@ int remaster_text_export_ps1(RemasterTextExport* e, const char* key, const unsig
  *         resource that's a table on its own; NULL when there's no resource by that name.
  */
 const char* const* remaster_text_resource_names(const char* name, int* tables);
+
+/**
+ * @brief Read one of the disc's files, through the disc's provider.
+ * @param path Its path on the disc.
+ * @param size Set to its size.
+ * @return Its bytes, to free, or NULL when it can't be read.
+ */
+unsigned char* remaster_text_read_disc_file(const char* path, size_t* size);
+
+/**
+ * @brief The copy of one of the game's text resources in the language chosen, as the game asks for it.
+ * @param name Its name for lom_text_resource_at(), like "menu" or "card_cload".
+ * @param resources The game's own.
+ * @return The copy, or @p resources when the text is the PS1's, the copy can't be made, or there's no resource by
+ *         that name.
+ */
+void* remaster_text_table_copy(const char* name, void* resources);
+
+/**
+ * @brief Say whether the game finds a language pack's string for one of the strings lom --export-text writes, the way
+ *        it looks for one: a table of words by the number at the end of its key ("itemname_27" or "27"), anything
+ *        else by its key.
+ * @param pack_table The pack's table of that name.
+ * @param table The table's name.
+ * @param key The key lom --export-text writes.
+ * @return 1 when it does.
+ */
+int remaster_text_pack_has(const LomTextPackTable* pack_table, const char* table, const char* key);
+
+/**
+ * @brief Lay out every encyclopedia page in the language chosen, as the game does when one is opened, for lom
+ *        --check-text.
+ * @return How many pages were read.
+ */
+int remaster_text_check_pages(void);
 
 /**
  * @brief Export the text of one of the overlays' resources, its tables named as the Remaster's are and its strings

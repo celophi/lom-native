@@ -2,6 +2,7 @@
 #include "lom_native_text.h"
 #include "remaster_text.h"
 #include "lom_native_cd.h"
+#include "lom_native_env.h"
 #include "common/memory_map.h"
 #include "common/saved_game.h"
 
@@ -19,6 +20,7 @@ static unsigned s_pack_forgotten;
 LomPsb remaster_text_psb;
 RemasterTextSource remaster_text_source;
 int remaster_text_language = -1;
+static const RemasterTextListener* s_listener;
 
 int remaster_text_open(int language)
 {
@@ -152,7 +154,14 @@ const char* remaster_text_string(const RemasterTextSource* source, size_t value)
 {
     if (source->pack)
     {
-        return value ? ((const LomTextPackString*)(uintptr_t)value)->text : NULL;
+        const LomTextPackString* string = (const LomTextPackString*)(uintptr_t)value;
+
+        if (string && s_listener && s_listener->read)
+        {
+            s_listener->read(s_listener->context, string);
+        }
+
+        return string ? string->text : NULL;
     }
 
     return source->psb ? lom_psb_string(source->psb, value) : NULL;
@@ -167,4 +176,39 @@ const char* remaster_text_label(int language)
     }
 
     return language > 0 && language < REMASTER_TEXT_LANGUAGES ? remaster_text_languages[language] : "PS1";
+}
+
+void remaster_text_listen(const RemasterTextListener* listener)
+{
+    s_listener = listener;
+}
+
+int remaster_text_listening(void)
+{
+    return s_listener != NULL;
+}
+
+void remaster_text_refuse(const char* table, const char* key, const char* why)
+{
+    static int s_log = -1;
+
+    if (s_listener)
+    {
+        if (s_listener->refused)
+        {
+            s_listener->refused(s_listener->context, table, key, why);
+        }
+
+        return;
+    }
+
+    if (s_log < 0)
+    {
+        s_log = lom_native_env_on(LOM_ENV_REMASTER_TEXT_LOG);
+    }
+
+    if (s_log)
+    {
+        fprintf(stderr, "[lom-native] Text %s%s%s keeps the PS1's: %s\n", table ? table : "?", key ? " " : "", key ? key : "", why);
+    }
 }

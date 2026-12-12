@@ -499,7 +499,26 @@ A few things to know as you translate:
 - An encyclopedia page is paragraphs, each ending in ▼, and an empty one leaves a blank line. The game lays the page out again in its 12 lines, around its picture. A page that doesn't fit stays English.
 - The game can draw the letters Western European languages use: á, à, â, ä, ã, é, ñ, ç, ß, œ, æ, ¡, ¿, ª, º, « » and so on, curly quotes, dashes and …. Japanese, Korean, Chinese and other alphabets don't work in a pack yet. A string with a letter it can't draw stays English.
 - The English file joins a made item's words with no space ("MenosKnife"), and spells the bought and found ones the same way ("LorantKnife"), because that's how the disc has them. Yours don't have to be squeezed like that, so use spaces.
-- To see what didn't make it, start the game with `LOM_REMASTER_TEXT_LOG=1`. The log then says which strings and pages stay English, and why.
+- To see what didn't make it, check your pack (below). While you play, `LOM_REMASTER_TEXT_LOG=1` puts the same reasons in the log as the game comes to them.
+
+To check your pack against the game:
+
+```
+lom --check-text path/to/yourname.text-pt-br /path/to/extracted/disc
+```
+
+It reads your `mod.json` and strings the way the game does, then puts every string through the game the way it gets shown, in a second or so. It lists each one that would stay English and why: a letter the game can't draw, a tag or a name it doesn't know, a different number of choices from the English, an encyclopedia page that doesn't fit, an item's name with a new line in it. It also lists strings whose table or key the game doesn't have, which is usually a typo, since the game never shows those. Last, it says how many of the game's strings your pack doesn't have yet. It checks the encyclopedia's pages laid out beside the PS1's pictures; with the Remaster's HD encyclopedia on, the pictures are a little different, so a page that only just fits might not.
+
+```
+mon_sh00 "0": the game can't draw “ş” (U+015F)
+bon_b000 "5": it has 3 choices (◎) and the game's has 2
+jt "jt0001.mes": it doesn't fit in page 1's 12 lines
+nosuch "1": the game has no string with this table and key, so it's never shown
+
+Checked text/pt-BR.json, 24070 strings in pt-BR, against the game's 24243.
+3 stay English and 1 isn't used by the game, listed above.
+178 of the game's strings aren't in the pack, so they stay English too.
+```
 
 ### Working with other mods
 

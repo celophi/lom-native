@@ -272,6 +272,42 @@ static void accented_letters_are_never_the_end_code(void)
     CHECK(remaster_text_letter_index(0xE1) > 0);
 }
 
+/**
+ * @brief Check text that can't be turned into the PS1's says why it can't.
+ * @param markup The text.
+ * @param room The bytes it has to fit in.
+ * @param expected Why, or NULL when it can be turned.
+ */
+static void says_why(const char* markup, int room, const char* expected)
+{
+    char why[160];
+    const char* said = remaster_text_convert_why(markup, room, why, sizeof(why));
+
+    if (expected ? !said || strcmp(said, expected) != 0 : said != NULL)
+    {
+        fprintf(stderr, "\"%s\" says \"%s\", expected \"%s\"\n", markup, said ? said : "(nothing)", expected ? expected : "(nothing)");
+    }
+
+    CHECK(expected ? said == why && strcmp(said, expected) == 0 : said == NULL);
+}
+
+/**
+ * @brief Text the PS1 can't show says what in it it can't: a letter it can't draw, a tag or a name it hasn't got, a
+ *        delay without its length, a brace written as itself, a control character, or more than fits. Text it can
+ *        show says nothing.
+ */
+static void text_that_cannot_be_turned_says_why(void)
+{
+    says_why("Olá, <color_3>【主人公】<color_clear>☆2", 64, NULL);
+    says_why("Ol\xC5\x9F", 64, "the game can't draw “ş” (U+015F)");
+    says_why("a <negrito>b</negrito>", 64, "the game can't show the tag <negrito>");
+    says_why("a 【名前９】", 64, "the game has no name for 【名前９】");
+    says_why("a ☆x", 64, "☆ has to have a digit from 1 to 9 after it");
+    says_why("a {b}", 64, "write “{” as <ps1_7B>");
+    says_why("a\tb", 64, "the game can't show the control character U+0009");
+    says_why("abcd", 4, "it's too long: the game has room for 3 bytes of its text here");
+}
+
 int main(void)
 {
     letters_and_new_lines();
@@ -285,6 +321,7 @@ int main(void)
     text_that_cannot_be_written_is_refused();
     runs_of_letters_are_spelled_out_from_the_font();
     accented_letters_are_never_the_end_code();
+    text_that_cannot_be_turned_says_why();
     puts("remaster-text-markup: PS1 text reads as the Remaster's markup and turns back into the same bytes");
     return 0;
 }

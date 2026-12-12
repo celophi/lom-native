@@ -214,6 +214,17 @@ extern "C"
      */
     int lom_native_mods_export_text(const char* folder);
 
+    /**
+     * @brief Check a language pack mod against the disc, for lom --check-text: put its strings through everything
+     *        the game shows from a pack, as the game does, and list on stdout each one that stays the game's English
+     *        and why, and each one the game never reads, then how many there are and how many of the game's strings
+     *        the pack doesn't have.
+     * @param folder The mod's folder, with its mod.json and its pack.
+     * @return 0 when every string goes in, 1 when some are listed, or -1 when the pack can't be checked, said on stderr.
+     * @note Reads the disc at lom_native_cd_get_disc_root(); only a pack for the North American disc can be checked.
+     */
+    int lom_native_mods_check_text(const char* folder);
+
 #ifdef __cplusplus
 }
 #endif

@@ -262,6 +262,7 @@ lom_add_test(NAME mod-overlay-edits TIER 0 NO_HEADLESS LABELS mods
     COMMAND lom-mod-overlay-edits-integration @DISC@ "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/mods/overlay-edits")
 lom_add_test(NAME cd TIER 0 COMMAND lom-cd-resource-integration @DISC@)
 lom_add_test(NAME text-export TIER 0 NO_HEADLESS LABELS mods COMMAND lom-text-export-integration @DISC@)
+lom_add_test(NAME text-check TIER 0 NO_HEADLESS LABELS mods COMMAND lom-text-check-integration @DISC@)
 foreach(target IN ITEMS lom-cd-stream-integration lom-overlay-integration lom-wmap-callback-tables-integration
         lom-akao-noise-opcodes-component lom-akao-stream-component lom-field-cd-wait-component
         lom-field-music-stream-component lom-field-lands-component lom-unit-decode-integration

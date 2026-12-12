@@ -146,6 +146,36 @@ static int joiner(const char* name, int place)
 }
 
 /**
+ * @brief Say why a table's string stays the PS1's.
+ * @param name The table.
+ * @param place The string's place in it.
+ * @param text The string.
+ * @param shown Whether the game shows a string in that place: its own isn't empty, or it joins a made item's name.
+ * @param own_empty Whether the game's own string there is empty.
+ */
+static void refuse_table_string(const char* name, int place, const char* text, int shown, int own_empty)
+{
+    char key[48], why[160];
+    snprintf(key, sizeof(key), "%s_%02X", name, (unsigned)place);
+
+    if (!shown)
+    {
+        remaster_text_refuse(name, key, "the game's own string here is empty, so it shows nothing in its place");
+    }
+    else if (empty_string(text))
+    {
+        if (!own_empty)
+        {
+            remaster_text_refuse(name, key, "it's empty, so the game's own is shown");
+        }
+    }
+    else
+    {
+        remaster_text_refuse(name, key, remaster_text_convert_why(text, MAX_STRING_BYTES, why, sizeof(why)) ? why : "it can't be shown");
+    }
+}
+
+/**
  * @brief Write one of the game's tables of strings in the language chosen: an
  *        offset for each, then the strings. A string the Remaster has no text
  *        for keeps the PS1's.
@@ -190,7 +220,13 @@ static size_t build_table(unsigned char* out, size_t at, size_t room, const unsi
         unsigned char converted[MAX_STRING_BYTES];
         const char* text = table_string(keyed, keys, i);
         const unsigned char* own = table + (table[i * 2] | table[i * 2 + 1] << 8);
-        int n = empty_string(text) || (own[0] == TEXT_END && !joiner(name, i)) ? -1 : remaster_text_convert(text, converted, sizeof(converted));
+        const int shown = own[0] != TEXT_END || joiner(name, i);
+        int n = empty_string(text) || !shown ? -1 : remaster_text_convert(text, converted, sizeof(converted));
+
+        if (text && n <= 0)
+        {
+            refuse_table_string(name, i, text, shown, own[0] == TEXT_END);
+        }
 
         ++*total;
 
@@ -286,10 +322,16 @@ static void* table_resource(TableResource* resource, void* resources)
         }
     }
 
+    const int built = out && keyed;
     free(keyed);
 
     if (!out || !at)
     {
+        if (built)
+        {
+            remaster_text_refuse(resource->label, NULL, "their strings come to more than the game has room for, so they all stay English");
+        }
+
         free(out);
         return resources;
     }
@@ -299,7 +341,11 @@ static void* table_resource(TableResource* resource, void* resources)
     resource->language = language;
     resource->generation = lom_native_text_pack_generation();
     resource->source = resources;
-    fprintf(stderr, "[lom-native] The %s text for %s, %d of %d strings.\n", remaster_text_label(language), resource->label, replaced, total);
+    if (!remaster_text_listening())
+    {
+        fprintf(stderr, "[lom-native] The %s text for %s, %d of %d strings.\n", remaster_text_label(language), resource->label, replaced, total);
+    }
+
     return out;
 }
 
@@ -446,6 +492,60 @@ int remaster_text_export_resource(RemasterTextExport* e, const char* name, const
         if (names[t] && (at >= size || export_table(e, names[t], data + at, end) != 0))
         {
             return -1;
+        }
+    }
+
+    return 0;
+}
+
+void* remaster_text_table_copy(const char* name, void* resources)
+{
+    TableResource* resource = find_resource(name);
+    return resource ? table_resource(resource, resources) : resources;
+}
+
+/**
+ * @brief Say whether a table is one of the game's tables of words, whose strings a pack keys by number.
+ * @param table The table's name.
+ * @return 1 when it is.
+ */
+static int word_table(const char* table)
+{
+    static const TableResource* const resources[] = {&s_menu, &s_shop, &s_gosub, &s_field_ui, &s_card, &s_zukan};
+
+    for (size_t r = 0; r < sizeof(resources) / sizeof(resources[0]); ++r)
+    {
+        for (int t = 0; t < (resources[r]->tables ? resources[r]->tables : 1); ++t)
+        {
+            if (resources[r]->names[t] && strcmp(resources[r]->names[t], table) == 0)
+            {
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+int remaster_text_pack_has(const LomTextPackTable* pack_table, const char* table, const char* key)
+{
+    unsigned wanted, number;
+
+    if (!pack_table)
+    {
+        return 0;
+    }
+
+    if (!word_table(table) || key_number(key, &wanted) != 0)
+    {
+        return lom_native_text_pack_string(pack_table, key) != NULL;
+    }
+
+    for (size_t i = 0; i < pack_table->count; ++i)
+    {
+        if (key_number(pack_table->strings[i].key, &number) == 0 && number == wanted)
+        {
+            return 1;
         }
     }
 

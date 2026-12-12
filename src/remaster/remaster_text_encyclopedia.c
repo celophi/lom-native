@@ -4,7 +4,6 @@
 #include "remaster_text.h"
 #include "../cd/disc_files_provider.h"
 #include "lom_native_cd.h"
-#include "lom_native_env.h"
 #include "common/memory_map.h"
 #include "common/saved_game.h"
 
@@ -753,17 +752,18 @@ static int compare_page(const void* key, const void* entry)
  * @brief Find the Remaster's text for an encyclopedia page, for this platform.
  * @param resource The page's file, JT then its number.
  * @param page Set to the page's number, or -1 when the file isn't a page.
+ * @param key Set to its key in the "jt" table, 32 bytes.
  * @return The text, or NULL when the Remaster has none for the page.
  */
-static const char* page_text(int resource, int* page)
+static const char* page_text(int resource, int* page, char* key)
 {
     static char s_one[MAX_STRING_BYTES * 2];
     const char* name = lom_native_cd_resource_name(resource);
     const char* base = name ? strrchr(name, '/') : NULL;
     size_t jt, value;
-    char key[32];
 
     *page = -1;
+    key[0] = 0;
 
     if (!base || sscanf(base, "/JT%4d", page) != 1)
     {
@@ -778,7 +778,7 @@ static const char* page_text(int resource, int* page)
         return NULL;
     }
 
-    snprintf(key, sizeof(key), "jt%04d.mes", entry->remaster);
+    snprintf(key, 32, "jt%04d.mes", entry->remaster);
 
     if (remaster_text_member(&remaster_text_source, jt, key, &value) != 0)
     {
@@ -895,6 +895,43 @@ static int lay_out_page(const char* text, const PageRow* layout, int blanks, int
     return line > 0;
 }
 
+/**
+ * @brief Say why a page stays the PS1's: a paragraph has something the game can't show, the page has no lines to lay
+ *        it out in, or it doesn't fit in them, a paragraph too long for one string included.
+ * @param text The page's text.
+ * @param key Its key in the "jt" table.
+ * @param page The page it was laid out on.
+ * @param limit How many of the page's lines have room for words.
+ */
+static void refuse_page(const char* text, const char* key, int page, int limit)
+{
+    static char paragraph[MAX_STRING_BYTES * 2];
+    char why[192];
+    const char* reason = NULL;
+
+    for (const char* p = text; *p && !reason;)
+    {
+        const char* end = strstr(p, "▼");
+        const size_t length = end ? (size_t)(end - p) : strlen(p);
+
+        if (length < sizeof(paragraph))
+        {
+            memcpy(paragraph, p, length);
+            paragraph[length] = 0;
+            reason = remaster_text_convert_why(paragraph, MAX_STRING_BYTES * 2, why, sizeof(why));
+        }
+
+        p += length + (end ? strlen("▼") : 0);
+    }
+
+    if (!reason)
+    {
+        snprintf(why, sizeof(why), limit <= 0 ? "page %d has no lines to lay it out in" : "it doesn't fit in page %d's 12 lines", page);
+    }
+
+    remaster_text_refuse("jt", key, why);
+}
+
 int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12], const unsigned char* lines[12])
 {
     const int language = lom_native_text_language();
@@ -919,7 +956,8 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
         s_page_generation = generation;
         s_page_ok = 0;
 
-        const char* text = page_text(resource, &page);
+        char key[32];
+        const char* text = page_text(resource, &page, key);
         const int limit = page_rows(resource, ps1, 0, rows);
         page_rows(resource, ps1, 1, tight_rows);
         const char* shortened = text ? without_see(text, s_short, sizeof(s_short)) : NULL;
@@ -937,12 +975,9 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
             s_page_ok = lay_out_page(text_left, attempt == 3 ? tight_rows : rows, attempt == 0, wide);
         }
 
-        if (!s_page_ok && lom_native_env_on(LOM_ENV_REMASTER_TEXT_LOG))
+        if (!s_page_ok && text)
         {
-            fprintf(stderr, "[lom-native] Encyclopedia page %d keeps the PS1's: %s\n", page,
-                    !text        ? "no Remaster page for it"
-                    : limit <= 0 ? "its PS1 lines have no width"
-                                 : "it doesn't fit in 12 lines");
+            refuse_page(text, key, page, limit);
         }
     }
 
@@ -1260,4 +1295,38 @@ int remaster_text_export_pages(RemasterTextExport* e, int* merged)
     }
 
     return read ? exported : -1;
+}
+
+int remaster_text_check_pages(void)
+{
+    const size_t count = sizeof(s_encyclopedia_pages) / sizeof(s_encyclopedia_pages[0]);
+    int read = 0;
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        const int resource = PAGE_RESOURCES + s_encyclopedia_pages[i].page;
+        long size = 0;
+        unsigned char* data = read_page_file(resource, &size);
+        const uint64_t section = data && size >= PAGE_TEXT_SECTION + 4 ? remaster_text_read_word(data + PAGE_TEXT_SECTION) : 0;
+
+        if (!data || section + PAGE_LINES * 2 > (uint64_t)size)
+        {
+            free(data);
+            continue;
+        }
+
+        const unsigned char* ps1[PAGE_LINES];
+        const unsigned char* lines[PAGE_LINES];
+
+        for (int line = 0; line < PAGE_LINES; ++line)
+        {
+            ps1[line] = data + section + (data[section + line * 2] | data[section + line * 2 + 1] << 8);
+        }
+
+        lom_native_text_encyclopedia(resource, ps1, lines);
+        ++read;
+        free(data);
+    }
+
+    return read;
 }

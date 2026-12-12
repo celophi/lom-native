@@ -89,6 +89,12 @@ extern "C"
     int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int32_t size, size_t room);
 
     /**
+     * @brief Read the menu's button prompts from the language pack in use, as the menu does when the Remaster's
+     *        columns are up, for lom --check-text (remaster_menu.c).
+     */
+    void lom_remaster_menu_check_prompts(void);
+
+    /**
      * @brief Register the GPU command that draws the Remaster's UI pictures
      *        (remaster_ui.c).
      */

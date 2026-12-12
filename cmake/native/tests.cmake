@@ -184,6 +184,7 @@ lom_native_runtime_test(lom-field-heap-component tests/component/field_heap_comp
 lom_native_runtime_test(lom-wmap-callback-tables-integration tests/integration/wmap_callback_tables_integration.c)
 lom_native_runtime_test(lom-mod-overlay-edits-integration tests/integration/mod_overlay_edits_integration.c)
 lom_native_runtime_test(lom-text-export-integration tests/integration/text_export_integration.c)
+lom_native_runtime_test(lom-text-check-integration tests/integration/text_check_integration.c)
 target_compile_definitions(lom-mod-overlay-edits-integration PRIVATE _POSIX_C_SOURCE=200809L)
 
 lom_native_runtime_test(lom-overlay-integration tests/integration/overlay_integration.c)

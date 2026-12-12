@@ -348,10 +348,10 @@ static int remaster_string_count(const SceneText* scene)
  */
 static int convert_scene_string(const SceneText* scene, int i, uint32_t offset, unsigned char* converted)
 {
-    static int s_log = -1;
     char reordered[MAX_STRING_BYTES * 2];
     char platform[MAX_STRING_BYTES * 2];
     char key[16];
+    char why[160];
     size_t value;
     const char* text = NULL;
     int n = -1;
@@ -363,23 +363,25 @@ static int convert_scene_string(const SceneText* scene, int i, uint32_t offset, 
     {
         const int order = offset < scene->span ? ps1_choice_order(scene->strings + offset, scene->limit) : 0;
         const char* one = remaster_text_one_platform(text, platform, sizeof(platform));
-        n = one ? remaster_text_convert(choice_order(one, order, reordered, sizeof(reordered)), converted, MAX_STRING_BYTES) : -1;
+        const char* ordered = one ? choice_order(one, order, reordered, sizeof(reordered)) : NULL;
+        n = ordered ? remaster_text_convert(ordered, converted, MAX_STRING_BYTES) : -1;
 
-        if (n > 0 && offset < scene->span &&
-            choice_count(converted, n) != choice_count(scene->strings + offset, remaster_text_ps1_length(scene->strings + offset, scene->limit)))
+        if (n <= 0)
         {
-            n = -1;
+            remaster_text_refuse(scene->name, key, ordered && remaster_text_convert_why(ordered, MAX_STRING_BYTES, why, sizeof(why)) ? why : "it's too long");
         }
-    }
+        else if (offset < scene->span)
+        {
+            const int mine = choice_count(converted, n);
+            const int own = choice_count(scene->strings + offset, remaster_text_ps1_length(scene->strings + offset, scene->limit));
 
-    if (s_log < 0)
-    {
-        s_log = lom_native_env_on(LOM_ENV_REMASTER_TEXT_LOG);
-    }
-
-    if (s_log && n <= 0)
-    {
-        fprintf(stderr, "[lom-native] Text %s %d keeps the PS1's: %s\n", scene->name, i, text ? text : "(none)");
+            if (mine != own)
+            {
+                snprintf(why, sizeof(why), "it has %d choices (◎) and the game's has %d", mine, own);
+                remaster_text_refuse(scene->name, key, why);
+                n = -1;
+            }
+        }
     }
 
     if (n <= 0)
@@ -531,6 +533,7 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
 
     if (at < 0)
     {
+        remaster_text_refuse(name, NULL, "its strings come to more than the 64 KB a scene has for them, so the whole scene stays English");
         free(built);
         return size;
     }
@@ -541,6 +544,7 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
 
     if ((size_t)(size + delta) > room)
     {
+        remaster_text_refuse(name, NULL, "the scene doesn't fit in memory with its strings, so it all stays English");
         free(built);
         return size;
     }
@@ -559,6 +563,10 @@ int32_t lom_remaster_text_scene(const char* disc_name, unsigned char* data, int3
         }
     }
 
-    fprintf(stderr, "[lom-native] The %s text for %s, %d of %d strings.\n", remaster_text_label(remaster_text_language), name, replaced, scene.count);
+    if (!remaster_text_listening())
+    {
+        fprintf(stderr, "[lom-native] The %s text for %s, %d of %d strings.\n", remaster_text_label(remaster_text_language), name, replaced, scene.count);
+    }
+
     return size + delta;
 }

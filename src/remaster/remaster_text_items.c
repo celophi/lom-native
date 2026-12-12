@@ -80,20 +80,48 @@ static int breaks_line(const unsigned char* s, int n)
 }
 
 /**
+ * @brief Say why a name can't be an item's: something in it the game can't show, nothing in it, or a new line or a
+ *        choice.
+ * @param text The name in the Remaster's markup.
+ * @param why Where to write why.
+ * @param room Bytes at @p why.
+ * @return @p why, or NULL when it can be an item's name.
+ */
+static const char* item_name_why(const char* text, char* why, size_t room)
+{
+    unsigned char converted[MAX_STRING_BYTES];
+    const int n = remaster_text_convert(text, converted, sizeof(converted));
+
+    if (n < 0)
+    {
+        return remaster_text_convert_why(text, sizeof(converted), why, room) ? why : NULL;
+    }
+
+    if (n <= 1 || breaks_line(converted, n))
+    {
+        snprintf(why, room, n <= 1 ? "it's empty" : "it has a new line or a choice (◎) in it, which an item's name can't");
+        return why;
+    }
+
+    return NULL;
+}
+
+/**
  * @brief Add an item's name in the language chosen, as PS1 text, unless it has
  *        a name for that item already, or the name won't fit on one line.
  * @param names The table, ITEM_NAMES long.
  * @param hash The hash of the item's PS1 name.
  * @param text Its name in the Remaster's markup, or NULL for none.
+ * @return 0, or -1 when the name won't do.
  */
-static void add_item_name(ItemName* names, uint64_t hash, const char* text)
+static int add_item_name(ItemName* names, uint64_t hash, const char* text)
 {
     unsigned char converted[MAX_STRING_BYTES];
     const int n = text ? remaster_text_convert(text, converted, sizeof(converted)) : -1;
 
     if (n <= 1 || breaks_line(converted, n))
     {
-        return;
+        return -1;
     }
 
     unsigned slot = (unsigned)hash & (ITEM_NAMES - 1);
@@ -107,6 +135,44 @@ static void add_item_name(ItemName* names, uint64_t hash, const char* text)
     {
         memcpy(names[slot].text, converted, (size_t)n);
         names[slot].hash = hash;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief Say why an item's name from a word, or a made item's from two, stays the PS1's: the word it's the fault of,
+ *        or, when neither is on its own, the pack's item_names.
+ * @param table The first word's table.
+ * @param key The first word's key.
+ * @param word The first word.
+ * @param type_key The second word's key, in "name", or NULL for none.
+ * @param type The second word, or NULL.
+ * @param joined The two joined, or NULL.
+ */
+static void refuse_item_name(const char* table, const char* key, const char* word, const char* type_key, const char* type, const char* joined)
+{
+    char why[160];
+
+    if (item_name_why(word, why, sizeof(why)))
+    {
+        remaster_text_refuse(table, key, why);
+    }
+    else if (type && item_name_why(type, why, sizeof(why)))
+    {
+        remaster_text_refuse(table, type_key, why);
+    }
+    else if (joined)
+    {
+        snprintf(why, sizeof(why), "a made item's name, “%s”, can't be shown: ", joined);
+        const size_t length = strlen(why);
+
+        if (!item_name_why(joined, why + length, sizeof(why) - length))
+        {
+            snprintf(why + length, sizeof(why) - length, "it's too long");
+        }
+
+        remaster_text_refuse("mod.json", "item_names", why);
     }
 }
 
@@ -132,7 +198,13 @@ static int remaster_word(const char* table, const char* key, char* out, size_t r
     const char* end = strstr(text, "▼");
     const size_t length = end ? (size_t)(end - text) : strlen(text);
 
-    if (length == 0 || length + 1 > room)
+    if (length + 1 > room)
+    {
+        remaster_text_refuse(table, key, "it's too long for an item's name");
+        return 0;
+    }
+
+    if (length == 0)
     {
         return 0;
     }
@@ -388,9 +460,9 @@ static void build_item_names(int language, ItemName* names)
         const char* key = s_item_templates[i].key;
         char table[4] = {key[0], key[1], key[2], 0};
 
-        if (remaster_word(table, key, word_a, sizeof(word_a)))
+        if (remaster_word(table, key, word_a, sizeof(word_a)) && add_item_name(names, s_item_templates[i].hash, word_a) != 0)
         {
-            add_item_name(names, s_item_templates[i].hash, word_a);
+            refuse_item_name(table, key, word_a, NULL, NULL, NULL);
         }
     }
 
@@ -442,7 +514,11 @@ static void build_item_names(int language, ItemName* names)
             memcpy(ps1, material_name, m);
             memcpy(ps1 + m, type_name, t);
             join_item_name(language, word_a, word_b, joined, sizeof(joined));
-            add_item_name(names, item_hash(ps1, m + t), joined);
+
+            if (add_item_name(names, item_hash(ps1, m + t), joined) != 0)
+            {
+                refuse_item_name("name", material_key, word_a, type_key, word_b, joined);
+            }
         }
     }
 

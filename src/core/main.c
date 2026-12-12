@@ -21,9 +21,12 @@ static const int unsupported_exit_code = 3;
 
 static const int graphics_unavailable_exit_code = 4;
 
-static const char usage_message[] = "usage: %s [extracted-disc-root]\n       %s --export-text mod-folder [extracted-disc-root]\n";
+static const char usage_message[] =
+    "usage: %s [extracted-disc-root]\n       %s --export-text mod-folder [extracted-disc-root]\n       %s --check-text mod-folder [extracted-disc-root]\n";
 
 static const char export_text_option[] = "--export-text";
+
+static const char check_text_option[] = "--check-text";
 
 static const char quit_reason[] = "quit";
 
@@ -38,16 +41,16 @@ static const char preferences_name[] = "preferences.ini";
 #endif
 
 /**
- * @brief Write the disc's own text as a language pack mod, for lom --export-text, without starting the game.
+ * @brief Use the extracted-disc root a text command was given, or LOM_DISC_PATH's.
  * @param argc Process argument count.
  * @param argv The option, the mod's folder, and optionally the extracted-disc root.
- * @return 0 when it was written, 1 when it couldn't be, or the usage exit code.
+ * @return 0, the usage exit code when the arguments aren't right, or 1 when the root isn't a disc.
  */
-static int export_text(int argc, char** argv)
+static int text_command_disc(int argc, char** argv)
 {
     if (argc < 3 || argc > 4)
     {
-        fprintf(stderr, usage_message, argv[0], argv[0]);
+        fprintf(stderr, usage_message, argv[0], argv[0], argv[0]);
         return usage_exit_code;
     }
 
@@ -59,7 +62,43 @@ static int export_text(int argc, char** argv)
         return 1;
     }
 
+    return 0;
+}
+
+/**
+ * @brief Write the disc's own text as a language pack mod, for lom --export-text, without starting the game.
+ * @param argc Process argument count.
+ * @param argv The option, the mod's folder, and optionally the extracted-disc root.
+ * @return 0 when it was written, 1 when it couldn't be, or the usage exit code.
+ */
+static int export_text(int argc, char** argv)
+{
+    const int disc = text_command_disc(argc, argv);
+
+    if (disc != 0)
+    {
+        return disc;
+    }
+
     return lom_native_mods_export_text(argv[2]) == 0 ? 0 : 1;
+}
+
+/**
+ * @brief Check a language pack mod against the disc, for lom --check-text, without starting the game.
+ * @param argc Process argument count.
+ * @param argv The option, the mod's folder, and optionally the extracted-disc root.
+ * @return 0 when every string goes in, 1 when some don't or the pack can't be checked, or the usage exit code.
+ */
+static int check_text(int argc, char** argv)
+{
+    const int disc = text_command_disc(argc, argv);
+
+    if (disc != 0)
+    {
+        return disc;
+    }
+
+    return lom_native_mods_check_text(argv[2]) == 0 ? 0 : 1;
 }
 
 /**
@@ -78,9 +117,14 @@ int main(int argc, char** argv)
         return export_text(argc, argv);
     }
 
+    if (argc > 1 && strcmp(argv[1], check_text_option) == 0)
+    {
+        return check_text(argc, argv);
+    }
+
     if (argc > maximum_argument_count)
     {
-        fprintf(stderr, usage_message, argv[0], argv[0]);
+        fprintf(stderr, usage_message, argv[0], argv[0], argv[0]);
         return usage_exit_code;
     }
 

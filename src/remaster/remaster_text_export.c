@@ -259,8 +259,12 @@ int remaster_text_export_ps1(RemasterTextExport* e, const char* key, const unsig
 
     if (remaster_text_spell_runs(e->font, e->font_size, ps1, limit, spelled, sizeof(spelled)) != 0)
     {
-        fprintf(stderr, "[lom-native] Text %s %s has a run of letters the font doesn't, so it's left out.\n",
-                e->table < e->count ? e->tables[e->table].name : "?", key);
+        if (!remaster_text_listening())
+        {
+            fprintf(stderr, "[lom-native] Text %s %s has a run of letters the font doesn't, so it's left out.\n",
+                    e->table < e->count ? e->tables[e->table].name : "?", key);
+        }
+
         return -1;
     }
 
@@ -274,13 +278,7 @@ int remaster_text_export_ps1(RemasterTextExport* e, const char* key, const unsig
     return 0;
 }
 
-/**
- * @brief Read one of the disc's files, through the disc's provider.
- * @param path Its path on the disc.
- * @param size Set to its size.
- * @return Its bytes, to free, or NULL when it can't be read.
- */
-static unsigned char* read_disc_file(const char* path, size_t* size)
+unsigned char* remaster_text_read_disc_file(const char* path, size_t* size)
 {
     char full[PATH_SIZE];
     const LomDiscFilesProvider* disc_files = lom_disc_files_provider();
@@ -311,7 +309,7 @@ static int export_scene(RemasterTextExport* e, const char* path)
     }
 
     name[length] = 0;
-    unsigned char* data = read_disc_file(path, &size);
+    unsigned char* data = remaster_text_read_disc_file(path, &size);
 
     if (!data || size < HEADER_WORDS * 4)
     {
@@ -366,7 +364,7 @@ static int export_scene(RemasterTextExport* e, const char* path)
 static int export_resource(RemasterTextExport* e, const LomTextResourcePlace* place, int game)
 {
     size_t packed_size, size;
-    unsigned char* packed = read_disc_file(place->path, &packed_size);
+    unsigned char* packed = remaster_text_read_disc_file(place->path, &packed_size);
     unsigned char* data = packed ? lom_native_mod_disc_unpack(packed, packed_size, &size) : NULL;
     free(packed);
 
@@ -493,7 +491,7 @@ LomTextPack* lom_native_text_export(void)
 
     const char* font = lom_native_cd_resource_name(CD_RES_FIELD_FONT);
     size_t packed_size;
-    unsigned char* packed = font ? read_disc_file(font, &packed_size) : NULL;
+    unsigned char* packed = font ? remaster_text_read_disc_file(font, &packed_size) : NULL;
     e.font = packed ? lom_native_mod_disc_unpack(packed, packed_size, &e.font_size) : NULL;
     free(packed);
 
@@ -513,7 +511,7 @@ LomTextPack* lom_native_text_export(void)
             return NULL;
         }
 
-        if (e.differences)
+        if (e.differences && !remaster_text_listening())
         {
             fprintf(stderr, "[lom-native] %d of %s's strings aren't the same as the ones exported before them, which are kept.\n", e.differences,
                     lom_text_resource_at(i)->path);
@@ -534,7 +532,7 @@ LomTextPack* lom_native_text_export(void)
     {
         fprintf(stderr, "[lom-native] No encyclopedia page could be read, so the pages aren't exported.\n");
     }
-    else if (merged)
+    else if (merged && !remaster_text_listening())
     {
         fprintf(stderr, "[lom-native] %d of the encyclopedia's pages share one of the Remaster's with another page, whose text is kept.\n", merged);
     }
@@ -558,8 +556,12 @@ LomTextPack* lom_native_text_export(void)
         return NULL;
     }
 
-    fprintf(stderr, "[lom-native] Exported %d strings: %d scenes, %d encyclopedia pages, %d ready-made items' names and the game's words.\n", e.strings, scenes,
-            pages > 0 ? pages : 0, templates);
+    if (!remaster_text_listening())
+    {
+        fprintf(stderr, "[lom-native] Exported %d strings: %d scenes, %d encyclopedia pages, %d ready-made items' names and the game's words.\n", e.strings,
+                scenes, pages > 0 ? pages : 0, templates);
+    }
+
     return make_pack(&e);
 }
 

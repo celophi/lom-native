@@ -189,8 +189,15 @@ static int read_prompts(const RemasterTextSource* source)
         snprintf(key, sizeof(key), "%s:", s_prompt_keys[i]);
 
         if ((remaster_text_member(source, group, key, &value) != 0 && remaster_text_member(source, group, s_prompt_keys[i], &value) != 0) ||
-            !(text = remaster_text_string(source, value)) || remaster_text_convert(text, s_prompts[i], PROMPT_BYTES) < 0 || !s_prompts[i][0])
+            !(text = remaster_text_string(source, value)))
         {
+            return 0;
+        }
+
+        if (remaster_text_convert(text, s_prompts[i], PROMPT_BYTES) < 0 || !s_prompts[i][0])
+        {
+            char why[160];
+            remaster_text_refuse("menucapt", key, remaster_text_convert_why(text, PROMPT_BYTES, why, sizeof(why)) ? why : "it's empty");
             return 0;
         }
     }
@@ -251,6 +258,16 @@ static void find_prompts(void)
     {
         lom_psb_close(&psb);
         free(data);
+    }
+#endif
+}
+
+void lom_remaster_menu_check_prompts(void)
+{
+#if !defined(VERSION_JP)
+    if (lom_native_text_language() == LOM_NATIVE_TEXT_PACK && remaster_text_open(LOM_NATIVE_TEXT_PACK))
+    {
+        read_prompts(&remaster_text_source);
     }
 #endif
 }
