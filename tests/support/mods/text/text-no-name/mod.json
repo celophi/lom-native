@@ -1,0 +1,13 @@
+{
+  "id": "text-no-name",
+  "name": "Text no name",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "description": "A test mod.",
+  "game": "SLUS-01013",
+  "api": 7,
+  "text": {
+    "file": "text/pack.json",
+    "language": "pt-BR"
+  }
+}

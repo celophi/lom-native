@@ -106,3 +106,13 @@ const LomTextChartPlace* lom_text_chart_place(void)
 {
     return &s_text_chart;
 }
+
+uint32_t lom_text_resource_count(void)
+{
+    return sizeof(s_text_resources) / sizeof(s_text_resources[0]);
+}
+
+const LomTextResourcePlace* lom_text_resource_at(uint32_t index)
+{
+    return index < lom_text_resource_count() ? &s_text_resources[index] : NULL;
+}

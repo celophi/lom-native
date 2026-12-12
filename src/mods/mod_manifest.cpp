@@ -25,6 +25,10 @@ constexpr std::uintmax_t max_manifest_bytes = 64 * 1024;
 
 constexpr char script_extension[] = ".lua";
 
+constexpr char text_extension[] = ".json";
+
+constexpr std::size_t max_language_length = 35;
+
 /**
  * @brief Read a whole file.
  * @param path The file.
@@ -725,6 +729,148 @@ bool read_toggle(const Json& manifest, ModManifest& mod, std::string& error)
 }
 
 /**
+ * @brief Check a language tag: two or three letters, then any parts of letters and digits after dashes, like "pt-BR"
+ *        or "es-419".
+ * @param tag The tag.
+ * @return True when it's one.
+ */
+bool valid_language(const std::string& tag)
+{
+    std::size_t start = 0;
+    bool first = true;
+
+    if (tag.size() > max_language_length)
+    {
+        return false;
+    }
+
+    while (start <= tag.size())
+    {
+        const std::size_t end = std::min(tag.find('-', start), tag.size());
+        const std::string part = tag.substr(start, end - start);
+        const bool letters = std::all_of(part.begin(), part.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
+        const bool letters_and_digits =
+            std::all_of(part.begin(), part.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); });
+
+        if (first ? (part.size() < 2 || part.size() > 3 || !letters) : (part.empty() || part.size() > 8 || !letters_and_digits))
+        {
+            return false;
+        }
+
+        first = false;
+        start = end + 1;
+    }
+
+    return true;
+}
+
+/**
+ * @brief Count where a piece of text is found in another.
+ * @param text The text.
+ * @param piece What to look for.
+ * @return How many times it's there.
+ */
+std::size_t times_in(const std::string& text, const char* piece)
+{
+    std::size_t count = 0;
+
+    for (std::size_t at = text.find(piece); at != std::string::npos; at = text.find(piece, at + 1))
+    {
+        ++count;
+    }
+
+    return count;
+}
+
+/**
+ * @brief Read the language pack a mod brings, "text", which needs mod API 7: its file of strings, its language's tag
+ *        and name, and how a made item's name goes.
+ * @param manifest mod.json's object.
+ * @param folder The mod's folder.
+ * @param mod The manifest, which gets it.
+ * @param error Set to why the mod is refused when it's wrong.
+ * @return True when it's right or left out.
+ */
+bool read_text(const Json& manifest, const std::filesystem::path& folder, ModManifest& mod, std::string& error)
+{
+    const Json* field = manifest.find("text");
+
+    if (!field)
+    {
+        return true;
+    }
+
+    if (mod.api < text_api)
+    {
+        error = "its mod.json brings a language pack (\"text\"), which needs \"api\": " + std::to_string(text_api);
+        return false;
+    }
+
+    if (field->type() != Json::Type::Object)
+    {
+        error = "its mod.json's \"text\" has to be an object, like {\"file\": \"text/pt-BR.json\", \"language\": \"pt-BR\", \"name\": \"Portugues\"}";
+        return false;
+    }
+
+    ModText text;
+    const std::string where = "its mod.json's \"text\"";
+    const std::string* file = text_field(*field, "file");
+    const std::string* language = text_field(*field, "language");
+    const std::string* name = text_field(*field, "name");
+    const Json* item_names = field->find("item_names");
+
+    if (!file || !inside_mod(*file))
+    {
+        error = where + " has no \"file\" inside its folder";
+        return false;
+    }
+
+    if (file->size() <= sizeof(text_extension) - 1 || file->compare(file->size() - (sizeof(text_extension) - 1), std::string::npos, text_extension) != 0)
+    {
+        error = "its language pack " + *file + " isn't a .json file";
+        return false;
+    }
+
+    if (!mod_files_provider().is_file(folder / *file))
+    {
+        error = "its language pack " + *file + " is missing";
+        return false;
+    }
+
+    if (!language || !valid_language(*language))
+    {
+        error = where + " needs a \"language\" tag, like \"pt-BR\"";
+        return false;
+    }
+
+    if (!name || name->empty())
+    {
+        error = where + " needs the language's \"name\", like \"Portugues (Brasil)\"";
+        return false;
+    }
+
+    text.file = *file;
+    text.language = *language;
+    text.name = *name;
+    text.item_names = default_item_names;
+
+    if (item_names)
+    {
+        if (item_names->type() != Json::Type::String || times_in(item_names->as_string(), "{material}") != 1 ||
+            times_in(item_names->as_string(), "{type}") != 1)
+        {
+            error = where + "'s \"item_names\" has to have {material} and {type} in it once each, like \"{type} de {material}\"";
+            return false;
+        }
+
+        text.item_names = item_names->as_string();
+    }
+
+    mod.text = std::move(text);
+    return true;
+}
+
+/**
  * @brief Read whether mod.json asks for a seed, "seed": true, which needs mod
  *        API 5.
  * @param manifest mod.json's object.
@@ -960,9 +1106,9 @@ std::vector<ModStanding> check_relations(const std::vector<const ModManifest*>& 
 
 std::vector<std::string> manifest_surface()
 {
-    return {"mod.json id",         "mod.json name",           "mod.json version", "mod.json author",   "mod.json description",     "mod.json game",
-            "mod.json api",        "mod.json switches",       "mod.json scripts", "mod.json requires", "mod.json optional",        "mod.json incompatible",
-            "mod.json load_after", "mod.json in_game_toggle", "mod.json options", "mod.json seed",     "mod.json options per_game"};
+    return {"mod.json id",         "mod.json name",           "mod.json version", "mod.json author",   "mod.json description",      "mod.json game",
+            "mod.json api",        "mod.json switches",       "mod.json scripts", "mod.json requires", "mod.json optional",         "mod.json incompatible",
+            "mod.json load_after", "mod.json in_game_toggle", "mod.json options", "mod.json seed",     "mod.json options per_game", "mod.json text"};
 }
 
 bool valid_mod_id(const std::string& id)
@@ -1064,7 +1210,7 @@ std::optional<ModManifest> read_manifest(const std::filesystem::path& folder, co
     mod.api = static_cast<int>(api->as_int(0));
 
     if (!read_switches(*json, mod, error) || !read_scripts(*json, folder, mod, error) || !read_relations(*json, mod, error) ||
-        !read_toggle(*json, mod, error) || !read_options(*json, mod, error) || !read_seed(*json, mod, error))
+        !read_toggle(*json, mod, error) || !read_options(*json, mod, error) || !read_seed(*json, mod, error) || !read_text(*json, folder, mod, error))
     {
         return std::nullopt;
     }

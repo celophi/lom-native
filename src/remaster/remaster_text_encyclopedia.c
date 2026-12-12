@@ -1,9 +1,9 @@
 #include "lom_native_remaster.h"
 #include "lom_native_text.h"
+#include "lom_native_text_pack.h"
 #include "remaster_text.h"
 #include "../cd/disc_files_provider.h"
 #include "lom_native_cd.h"
-#include "lom_native_env.h"
 #include "common/memory_map.h"
 #include "common/saved_game.h"
 
@@ -26,6 +26,7 @@ static const EncyclopediaPage s_encyclopedia_pages[] = {
 
 static unsigned char s_page_lines[PAGE_LINES][PAGE_LINE_BYTES];
 static int s_page_resource = -1, s_page_language = -1, s_page_hd = -1, s_page_ok;
+static unsigned s_page_generation;
 
 /**
  * @brief Measure PS1 text in the encyclopedia's font, following its runs of
@@ -751,17 +752,18 @@ static int compare_page(const void* key, const void* entry)
  * @brief Find the Remaster's text for an encyclopedia page, for this platform.
  * @param resource The page's file, JT then its number.
  * @param page Set to the page's number, or -1 when the file isn't a page.
+ * @param key Set to its key in the "jt" table, 32 bytes.
  * @return The text, or NULL when the Remaster has none for the page.
  */
-static const char* page_text(int resource, int* page)
+static const char* page_text(int resource, int* page, char* key)
 {
     static char s_one[MAX_STRING_BYTES * 2];
     const char* name = lom_native_cd_resource_name(resource);
     const char* base = name ? strrchr(name, '/') : NULL;
     size_t jt, value;
-    char key[32];
 
     *page = -1;
+    key[0] = 0;
 
     if (!base || sscanf(base, "/JT%4d", page) != 1)
     {
@@ -771,19 +773,19 @@ static const char* page_text(int resource, int* page)
     const EncyclopediaPage* entry =
         bsearch(page, s_encyclopedia_pages, sizeof(s_encyclopedia_pages) / sizeof(s_encyclopedia_pages[0]), sizeof(s_encyclopedia_pages[0]), compare_page);
 
-    if (!entry || lom_psb_member(&remaster_text_psb, remaster_text_psb.root, "jt", &jt) != 0)
+    if (!entry || remaster_text_table(&remaster_text_source, "jt", &jt) != 0)
     {
         return NULL;
     }
 
-    snprintf(key, sizeof(key), "jt%04d.mes", entry->remaster);
+    snprintf(key, 32, "jt%04d.mes", entry->remaster);
 
-    if (lom_psb_member(&remaster_text_psb, jt, key, &value) != 0)
+    if (remaster_text_member(&remaster_text_source, jt, key, &value) != 0)
     {
         return NULL;
     }
 
-    const char* text = lom_psb_string(&remaster_text_psb, value);
+    const char* text = remaster_text_string(&remaster_text_source, value);
     return text ? remaster_text_one_platform(text, s_one, sizeof(s_one)) : NULL;
 }
 
@@ -893,9 +895,46 @@ static int lay_out_page(const char* text, const PageRow* layout, int blanks, int
     return line > 0;
 }
 
+/**
+ * @brief Say why a page stays the PS1's: a paragraph has something the game can't show, the page has no lines to lay
+ *        it out in, or it doesn't fit in them, a paragraph too long for one string included.
+ * @param text The page's text.
+ * @param key Its key in the "jt" table.
+ * @param page The page it was laid out on.
+ * @param limit How many of the page's lines have room for words.
+ */
+static void refuse_page(const char* text, const char* key, int page, int limit)
+{
+    static char paragraph[MAX_STRING_BYTES * 2];
+    char why[192];
+    const char* reason = NULL;
+
+    for (const char* p = text; *p && !reason;)
+    {
+        const char* end = strstr(p, "▼");
+        const size_t length = end ? (size_t)(end - p) : strlen(p);
+
+        if (length < sizeof(paragraph))
+        {
+            memcpy(paragraph, p, length);
+            paragraph[length] = 0;
+            reason = remaster_text_convert_why(paragraph, MAX_STRING_BYTES * 2, why, sizeof(why));
+        }
+
+        p += length + (end ? strlen("▼") : 0);
+    }
+
+    if (!reason)
+    {
+        snprintf(why, sizeof(why), limit <= 0 ? "page %d has no lines to lay it out in" : "it doesn't fit in page %d's 12 lines", page);
+    }
+
+    remaster_text_refuse("jt", key, why);
+}
+
 int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12], const unsigned char* lines[12])
 {
-    const int language = lom_native_remaster_text_in_use();
+    const int language = lom_native_text_language();
 
     if (language == LOM_REMASTER_TEXT_PS1 || !remaster_text_open(language))
     {
@@ -903,8 +942,9 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
     }
 
     const int hd = lom_native_remaster_uses(LOM_REMASTER_SWITCH_ENCYCLOPEDIA);
+    const unsigned generation = lom_native_text_pack_generation();
 
-    if (resource != s_page_resource || language != s_page_language || hd != s_page_hd)
+    if (resource != s_page_resource || language != s_page_language || hd != s_page_hd || generation != s_page_generation)
     {
         static char s_short[MAX_STRING_BYTES * 2];
         PageRow rows[PAGE_LINES], tight_rows[PAGE_LINES];
@@ -913,13 +953,15 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
         s_page_resource = resource;
         s_page_language = language;
         s_page_hd = hd;
+        s_page_generation = generation;
         s_page_ok = 0;
 
-        const char* text = page_text(resource, &page);
+        char key[32];
+        const char* text = page_text(resource, &page, key);
         const int limit = page_rows(resource, ps1, 0, rows);
         page_rows(resource, ps1, 1, tight_rows);
         const char* shortened = text ? without_see(text, s_short, sizeof(s_short)) : NULL;
-        const int wide = remaster_text_fonts[language] != NULL;
+        const int wide = remaster_text_font(language) != NULL;
 
         for (int attempt = 0; text && limit > 0 && !s_page_ok && attempt < 4; ++attempt)
         {
@@ -933,12 +975,9 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
             s_page_ok = lay_out_page(text_left, attempt == 3 ? tight_rows : rows, attempt == 0, wide);
         }
 
-        if (!s_page_ok && lom_native_env_on(LOM_ENV_REMASTER_TEXT_LOG))
+        if (!s_page_ok && text)
         {
-            fprintf(stderr, "[lom-native] Encyclopedia page %d keeps the PS1's: %s\n", page,
-                    !text        ? "no Remaster page for it"
-                    : limit <= 0 ? "its PS1 lines have no width"
-                                 : "it doesn't fit in 12 lines");
+            refuse_page(text, key, page, limit);
         }
     }
 
@@ -953,4 +992,341 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
     }
 
     return 1;
+}
+
+#define PAGE_RESOURCES 0xBFC
+#define PAGE_TEXT_SECTION 8
+#define PAGE_MARKUP_BYTES (MAX_STRING_BYTES * 8)
+
+/**
+ * @brief Say whether a byte of a page's line is room rather than words: a space, the wide space the PS1 indents with
+ *        beside a picture, or a code for a few spaces.
+ * @param code The byte.
+ * @return 1 when it is.
+ */
+static int page_gap(unsigned code)
+{
+    return code == ' ' || code == 0x80 || (code >= 8 && code <= 10) || code == TEXT_SPACES || code == TEXT_INDENT;
+}
+
+/**
+ * @brief Copy a line of a page without the room around its words: none before or after them, one space where a gap
+ *        was between them.
+ * @param line The line, its runs of letters spelled out.
+ * @param limit Where its buffer ends.
+ * @param out Where to write it, ended by TEXT_END.
+ * @param room Bytes at @p out.
+ * @return Its length without the end code, or -1 when it doesn't fit.
+ */
+static int page_words(const unsigned char* line, const unsigned char* limit, unsigned char* out, size_t room)
+{
+    size_t length = 0;
+    int gap = 0;
+
+    while (line < limit && *line != TEXT_END && *line != TEXT_FINISH)
+    {
+        const unsigned code = *line;
+        const size_t bytes = 1 + (code < ' ' ? (size_t)remaster_text_argument_bytes(code) : 0);
+
+        if (line + bytes > limit)
+        {
+            return -1;
+        }
+
+        if (page_gap(code))
+        {
+            gap = length > 0;
+            line += bytes;
+            continue;
+        }
+
+        if (length + bytes + 2 > room)
+        {
+            return -1;
+        }
+
+        if (gap)
+        {
+            out[length++] = ' ';
+            gap = 0;
+        }
+
+        memcpy(out + length, line, bytes);
+        length += bytes;
+        line += bytes;
+    }
+
+    out[length] = TEXT_END;
+    return (int)length;
+}
+
+/**
+ * @brief Say whether a line has small letters in it.
+ * @param words The line, from page_words().
+ * @return 1 when it has.
+ */
+static int has_small_letters(const unsigned char* words)
+{
+    for (const unsigned char* c = words; *c != TEXT_END; c += 1 + (*c < ' ' ? remaster_text_argument_bytes(*c) : 0))
+    {
+        if (*c >= 'a' && *c <= 'z')
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * @brief Say whether a line's first word is in capitals, two of them at least, as a heading's is.
+ * @param words The line, from page_words().
+ * @return 1 when it is.
+ */
+static int starts_with_capitals(const unsigned char* words)
+{
+    int capitals = 0;
+
+    for (const unsigned char* c = words; *c != TEXT_END && *c != ' '; c += 1 + (*c < ' ' ? remaster_text_argument_bytes(*c) : 0))
+    {
+        if (*c >= 'a' && *c <= 'z')
+        {
+            return 0;
+        }
+
+        capitals += *c >= 'A' && *c <= 'Z';
+    }
+
+    return capitals >= 2;
+}
+
+/**
+ * @brief Add text to the end of a page's markup.
+ * @param text The markup.
+ * @param room Bytes at @p text.
+ * @param length Its length; moved on.
+ * @param s The text to add.
+ * @return 0, or -1 when it doesn't fit.
+ */
+static int add_markup(char* text, size_t room, size_t* length, const char* s)
+{
+    const size_t n = strlen(s);
+
+    if (*length + n + 1 > room)
+    {
+        return -1;
+    }
+
+    memcpy(text + *length, s, n + 1);
+    *length += n;
+    return 0;
+}
+
+/**
+ * @brief Write a page's lines as the Remaster writes a page: a paragraph to a ▼, a blank line an empty one, the lines
+ *        of a paragraph joined with spaces, and none of the blank lines before or after the text.
+ * @param e The export, for its font.
+ * @param data The page's file.
+ * @param size Its size.
+ * @param text Where to write it.
+ * @param room Bytes at @p text.
+ * @return 0, or -1 when its lines can't be read or written as markup, or it has none.
+ */
+static int page_markup(const RemasterTextExport* e, const unsigned char* data, size_t size, char* text, size_t room)
+{
+    static unsigned char spelled[MAX_STRING_BYTES + 1], words[MAX_STRING_BYTES + 1];
+    static char line[MAX_STRING_BYTES * 8 + 1];
+    size_t length = 0;
+    int open = 0, blanks = 0, ends_paragraph = 0, first = 1;
+
+    if (size < PAGE_TEXT_SECTION + 4)
+    {
+        return -1;
+    }
+
+    const uint64_t section = remaster_text_read_word(data + PAGE_TEXT_SECTION);
+
+    if (section + PAGE_LINES * 2 > size)
+    {
+        return -1;
+    }
+
+    text[0] = 0;
+
+    for (int i = 0; i < PAGE_LINES; ++i)
+    {
+        const uint64_t at = section + half(data + section + i * 2);
+
+        if (at >= size || remaster_text_export_spell(e, data + at, data + size, spelled, sizeof(spelled)) != 0)
+        {
+            return -1;
+        }
+
+        const int n = page_words(spelled, spelled + sizeof(spelled), words, sizeof(words));
+
+        if (n < 0)
+        {
+            return -1;
+        }
+
+        if (n == 0)
+        {
+            if (open && add_markup(text, room, &length, "▼") != 0)
+            {
+                return -1;
+            }
+
+            blanks += length > 0;
+            open = 0;
+            continue;
+        }
+
+        if (remaster_text_markup(words, words + n + 1, line, sizeof(line)) < 0)
+        {
+            return -1;
+        }
+
+        const int small = has_small_letters(words);
+        const int starts = !open || ends_paragraph || words[0] == '+' || words[0] == '-' || !small;
+
+        if (starts && open && add_markup(text, room, &length, "▼") != 0)
+        {
+            return -1;
+        }
+
+        if (starts && length > 0 && add_markup(text, room, &length, "\n") != 0)
+        {
+            return -1;
+        }
+
+        for (; starts && blanks > 0; --blanks)
+        {
+            if (add_markup(text, room, &length, "▼\n") != 0)
+            {
+                return -1;
+            }
+        }
+
+        if ((!starts && add_markup(text, room, &length, " ") != 0) || add_markup(text, room, &length, line) != 0)
+        {
+            return -1;
+        }
+
+        open = 1;
+        ends_paragraph = words[n - 1] == ':' || !small || (first && starts_with_capitals(words));
+        first = 0;
+    }
+
+    return length > 0 && (!open || add_markup(text, room, &length, "▼") == 0) ? 0 : -1;
+}
+
+/**
+ * @brief Say whether a page is the one exported for its page in the Remaster: the page with the Remaster's number, or
+ *        else the first of those the Remaster made one.
+ * @param index The page's place in s_encyclopedia_pages.
+ * @return 1 when it is.
+ */
+static int page_kept(size_t index)
+{
+    const size_t count = sizeof(s_encyclopedia_pages) / sizeof(s_encyclopedia_pages[0]);
+    const EncyclopediaPage* page = &s_encyclopedia_pages[index];
+
+    for (size_t k = 0; k < count && page->page != page->remaster; ++k)
+    {
+        const EncyclopediaPage* other = &s_encyclopedia_pages[k];
+
+        if (k != index && other->remaster == page->remaster && (other->page == other->remaster || other->page < page->page))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+int remaster_text_export_pages(RemasterTextExport* e, int* merged)
+{
+    static char text[PAGE_MARKUP_BYTES];
+    const size_t count = sizeof(s_encyclopedia_pages) / sizeof(s_encyclopedia_pages[0]);
+    int exported = 0, read = 0;
+
+    *merged = 0;
+
+    if (remaster_text_export_table(e, "jt") < 0)
+    {
+        return -1;
+    }
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        const EncyclopediaPage* page = &s_encyclopedia_pages[i];
+        const char* name = lom_native_cd_resource_name(PAGE_RESOURCES + page->page);
+        const char* base = name ? strrchr(name, '/') : NULL;
+        int number = -1;
+
+        if (!page_kept(i))
+        {
+            ++*merged;
+            continue;
+        }
+
+        if (!base || sscanf(base, "/JT%4d", &number) != 1 || number != page->page)
+        {
+            continue;
+        }
+
+        long size = 0;
+        unsigned char* data = read_page_file(PAGE_RESOURCES + page->page, &size);
+        char key[32];
+        snprintf(key, sizeof(key), "jt%04d.mes", page->remaster);
+        read += data != NULL;
+
+        if (data && page_markup(e, data, (size_t)size, text, sizeof(text)) == 0)
+        {
+            remaster_text_export_text(e, key, text);
+            ++exported;
+        }
+        else if (data)
+        {
+            fprintf(stderr, "[lom-native] Encyclopedia page %d can't be written as markup, so it's left out.\n", page->page);
+        }
+
+        free(data);
+    }
+
+    return read ? exported : -1;
+}
+
+int remaster_text_check_pages(void)
+{
+    const size_t count = sizeof(s_encyclopedia_pages) / sizeof(s_encyclopedia_pages[0]);
+    int read = 0;
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        const int resource = PAGE_RESOURCES + s_encyclopedia_pages[i].page;
+        long size = 0;
+        unsigned char* data = read_page_file(resource, &size);
+        const uint64_t section = data && size >= PAGE_TEXT_SECTION + 4 ? remaster_text_read_word(data + PAGE_TEXT_SECTION) : 0;
+
+        if (!data || section + PAGE_LINES * 2 > (uint64_t)size)
+        {
+            free(data);
+            continue;
+        }
+
+        const unsigned char* ps1[PAGE_LINES];
+        const unsigned char* lines[PAGE_LINES];
+
+        for (int line = 0; line < PAGE_LINES; ++line)
+        {
+            ps1[line] = data + section + (data[section + line * 2] | data[section + line * 2 + 1] << 8);
+        }
+
+        lom_native_text_encyclopedia(resource, ps1, lines);
+        ++read;
+        free(data);
+    }
+
+    return read;
 }

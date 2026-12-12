@@ -90,6 +90,11 @@ class ModFilesProviderFake : public lom::mods::ModFilesProvider
         return true;
     }
 
+    bool make_folder(const std::filesystem::path&) override
+    {
+        return true;
+    }
+
   private:
     std::map<std::string, std::string> files_;
 };

@@ -1,0 +1,14 @@
+{
+  "id": "text-not-json-file",
+  "name": "Text not json file",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "description": "A test mod.",
+  "game": "SLUS-01013",
+  "api": 7,
+  "text": {
+    "file": "text/pack.txt",
+    "language": "pt-BR",
+    "name": "Português (Brasil)"
+  }
+}

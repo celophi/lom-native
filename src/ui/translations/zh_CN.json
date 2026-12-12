@@ -164,10 +164,9 @@
   "recordings_arranged": "改编版",
   "remaster_effects_label": "音效",
   "remaster_effects_help": "重制版的音效录音。从下一个音效开始生效。",
-  "remaster_text_label": "文字",
-  "remaster_text_help": "用重制版修订过的文字代替 PS1 的文字。从下一个房间或菜单开始生效。",
   "language_label": "语言",
-  "language_help": "文字使用重制版的哪种语言。从下一个房间或菜单开始生效。",
+  "language_help": "游戏文字的语言：PS1 原本的、开启时重制版的某种语言，或模组带来的语言。从下一个房间或菜单开始生效。",
+  "language_original": "原版 (PS1)",
   "language_english": "英语",
   "language_german": "德语",
   "language_french": "法语",
@@ -177,5 +176,5 @@
   "language_chinese_simplified": "中文（简体）",
   "language_chinese_traditional": "中文（繁体）",
   "restore_remaster_label": "恢复重制版默认设置",
-  "restore_remaster_help": "全部开启，使用原版录音和英语文字。"
+  "restore_remaster_help": "全部开启，使用原版录音。"
 }

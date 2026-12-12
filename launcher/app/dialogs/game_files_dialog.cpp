@@ -15,6 +15,8 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace lom::launcher {
 
 namespace {
@@ -102,8 +104,74 @@ QString GameFilesDialog::set_up_name(const QString& id) {
     return QStringLiteral("setUpButton_") + id;
 }
 
+QString GameFilesDialog::remove_name(const QString& id) {
+    return QStringLiteral("removeButton_") + id;
+}
+
 QString GameFilesDialog::status_name(const QString& id) {
     return QStringLiteral("editionStatus_") + id;
+}
+
+QFrame* GameFilesDialog::editions_box(const std::vector<GameFilesEdition>& editions, bool modified, bool playing) {
+    auto* box = new QFrame(this);
+    Theme::set_role(box, Theme::options_box);
+    auto* options = new QVBoxLayout(box);
+    options->setContentsMargins(option_padding, option_padding, option_padding, option_padding);
+    options->setSpacing(6);
+    bool first = true;
+
+    for (const GameFilesEdition& edition : editions) {
+        if (edition.modified != modified) {
+            continue;
+        }
+
+        if (!first) {
+            options->addSpacing(4);
+            options->addWidget(separator(box));
+            options->addSpacing(4);
+        }
+
+        first = false;
+        auto* radio = new QRadioButton(QString(ui_text::play_edition).arg(edition.name), box);
+        radio->setObjectName(radio_name(edition.id));
+        radio->setEnabled(!edition.files.isEmpty() && !playing);
+        radio->setProperty("edition", edition.id);
+        radios_->addButton(radio);
+        options->addWidget(radio);
+
+        QLabel* status = path_label(edition.files.isEmpty() ? QString(ui_text::not_set_up) : QString(ui_text::files_at).arg(edition.files), box);
+        status->setObjectName(status_name(edition.id));
+        status->setContentsMargins(option_indent, 0, 0, 0);
+        options->addWidget(status);
+
+        auto* show_files = new QPushButton(ui_text::show_files, box);
+        show_files->setEnabled(!edition.files.isEmpty());
+        const QString id = edition.id;
+        connect(show_files, &QPushButton::clicked, this, [this, id]() {
+            emit show_game_files(id);
+        });
+
+        if (modified) {
+            auto* remove = new QPushButton(ui_text::remove_disc, box);
+            remove->setObjectName(remove_name(edition.id));
+            remove->setEnabled(!playing);
+            options->addLayout(button_row({show_files, remove}, option_indent));
+            connect(remove, &QPushButton::clicked, this, [this, id]() {
+                emit remove_modified(id);
+            });
+            continue;
+        }
+
+        auto* set_up_button = new QPushButton(edition.files.isEmpty() ? ui_text::set_up : ui_text::set_up_again, box);
+        set_up_button->setObjectName(set_up_name(edition.id));
+        set_up_button->setEnabled(!playing);
+        options->addLayout(button_row({set_up_button, show_files}, option_indent));
+        connect(set_up_button, &QPushButton::clicked, this, [this, id]() {
+            emit set_up(id);
+        });
+    }
+
+    return box;
 }
 
 GameFilesDialog::GameFilesDialog(const std::vector<GameFilesEdition>& editions, const QString& active, const QString& games_root, bool playing, QWidget* parent)
@@ -115,52 +183,21 @@ GameFilesDialog::GameFilesDialog(const std::vector<GameFilesEdition>& editions, 
 
     layout->addWidget(heading(ui_text::game_discs_label, this));
     layout->addWidget(muted(ui_text::game_discs_note, this));
-    auto* box = new QFrame(this);
-    Theme::set_role(box, Theme::options_box);
-    auto* options = new QVBoxLayout(box);
-    options->setContentsMargins(option_padding, option_padding, option_padding, option_padding);
-    options->setSpacing(6);
     radios_ = new QButtonGroup(this);
-    bool first = true;
+    layout->addWidget(editions_box(editions, false, playing));
 
-    for (const GameFilesEdition& edition : editions) {
-        if (!first) {
-            options->addSpacing(4);
-            options->addWidget(separator(box));
-            options->addSpacing(4);
-        }
-
-        first = false;
-        auto* radio = new QRadioButton(QString(ui_text::play_edition).arg(edition.name), box);
-        radio->setObjectName(radio_name(edition.id));
-        radio->setChecked(edition.id == active);
-        radio->setEnabled(!edition.files.isEmpty() && !playing);
-        radio->setProperty("edition", edition.id);
-        radios_->addButton(radio);
-        options->addWidget(radio);
-
-        QLabel* status = path_label(edition.files.isEmpty() ? QString(ui_text::not_set_up) : QString(ui_text::files_at).arg(edition.files), box);
-        status->setObjectName(status_name(edition.id));
-        status->setContentsMargins(option_indent, 0, 0, 0);
-        options->addWidget(status);
-
-        auto* set_up_button = new QPushButton(edition.files.isEmpty() ? ui_text::set_up : ui_text::set_up_again, box);
-        set_up_button->setObjectName(set_up_name(edition.id));
-        set_up_button->setEnabled(!playing);
-        auto* show_files = new QPushButton(ui_text::show_files, box);
-        show_files->setEnabled(!edition.files.isEmpty());
-        options->addLayout(button_row({set_up_button, show_files}, option_indent));
-
-        const QString id = edition.id;
-        connect(set_up_button, &QPushButton::clicked, this, [this, id]() {
-            emit set_up(id);
-        });
-        connect(show_files, &QPushButton::clicked, this, [this, id]() {
-            emit show_game_files(id);
-        });
+    if (std::any_of(editions.begin(), editions.end(), [](const GameFilesEdition& edition) {
+            return edition.modified;
+        })) {
+        layout->addSpacing(section_spacing);
+        layout->addWidget(heading(ui_text::modified_discs_label, this));
+        layout->addWidget(muted(ui_text::modified_discs_note, this));
+        layout->addWidget(editions_box(editions, true, playing));
     }
 
-    layout->addWidget(box);
+    for (QAbstractButton* radio : radios_->buttons()) {
+        radio->setChecked(radio->property("edition").toString() == active);
+    }
 
     layout->addSpacing(section_spacing);
     layout->addWidget(separator(this));

@@ -2,13 +2,17 @@
 #include "services/launcher_dialogs.h"
 
 #include "dialogs/game_files_dialog.h"
+#include "lom/launcher/common/files_provider.h"
 #include "lom/launcher/common/remaster_install.h"
 #include "pages/ready_page.h"
 #include "window/ui_text.h"
 
 #include <QDir>
+#include <QMessageBox>
 
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <vector>
 
 namespace lom::launcher {
@@ -76,9 +80,17 @@ void LauncherWindow::open_game_files() {
                             set_up == settings_.installations.end() ? QString() : AppPaths::to_text(set_up->second.data_path)});
     }
 
-    GameFilesDialog dialog(editions, release ? QString::fromStdString(release->id) : QString(), AppPaths::to_text(games_root()), game_running(), this);
+    for (const ReleaseCatalog::Release& edition : catalog_.releases()) {
+        const auto set_up = settings_.installations.find(edition.id + Installation::modified_suffix);
+
+        if (!edition.runtime.empty() && set_up != settings_.installations.end()) {
+            editions.push_back({QString::fromStdString(set_up->first), edition_name(edition, true), AppPaths::to_text(set_up->second.data_path), true});
+        }
+    }
+
+    GameFilesDialog dialog(editions, release ? QString::fromStdString(active_key()) : QString(), AppPaths::to_text(games_root()), game_running(), this);
     show_remaster(dialog);
-    enum class Then { Nothing, SetUp, Verify };
+    enum class Then { Nothing, SetUp, Verify, Remove };
     Then then = Then::Nothing;
     std::string chosen;
     bool switched = false;
@@ -89,6 +101,11 @@ void LauncherWindow::open_game_files() {
     connect(&dialog, &GameFilesDialog::set_up, this, [&dialog, &then, &chosen](const QString& id) {
         chosen = id.toStdString();
         then = Then::SetUp;
+        dialog.accept();
+    });
+    connect(&dialog, &GameFilesDialog::remove_modified, this, [&dialog, &then, &chosen](const QString& id) {
+        chosen = id.toStdString();
+        then = Then::Remove;
         dialog.accept();
     });
     connect(&dialog, &GameFilesDialog::show_game_files, this, [this](const QString& id) {
@@ -137,6 +154,9 @@ void LauncherWindow::open_game_files() {
     case Then::Verify:
         validate_installation(true);
         break;
+    case Then::Remove:
+        remove_modified_disc(chosen);
+        break;
     case Then::Nothing:
         if (switched) {
             validate_installation(false);
@@ -148,4 +168,53 @@ void LauncherWindow::open_game_files() {
     }
 }
 
+void LauncherWindow::remove_modified_disc(const std::string& key) {
+    const auto found = settings_.installations.find(key);
+    const ReleaseCatalog::Release* release = found == settings_.installations.end() ? nullptr : catalog_.by_id(found->second.release_id);
+
+    if (release == nullptr || !found->second.modified || game_running()) {
+        return;
+    }
+
+    const Installation installation = found->second;
+    const std::filesystem::path chosen_saves = settings_.save_root(key);
+    const QString saves = AppPaths::to_text(chosen_saves.empty() ? paths_.default_save_root(key) : chosen_saves);
+    const QString folder = AppPaths::to_text(installation.data_path.parent_path());
+
+    if (QMessageBox::question(this, QString(ui_text::remove_disc_title).arg(edition_name(*release, true)),
+                              QString(ui_text::remove_disc_body).arg(folder, saves)) != QMessageBox::Yes) {
+        return;
+    }
+
+    const std::optional<Installation> previous = settings_.active_installation;
+    const std::map<std::string, Installation> previous_set_up = settings_.installations;
+    const bool was_active = active_key() == key;
+    settings_.installations.erase(key);
+
+    if (was_active) {
+        const auto original = settings_.installations.find(release->id);
+        const auto next = original != settings_.installations.end() ? original : settings_.installations.begin();
+        settings_.active_installation = next == settings_.installations.end() ? std::nullopt : std::optional<Installation>(next->second);
+    }
+
+    if (!save_settings_or_warn()) {
+        settings_.active_installation = previous;
+        settings_.installations = previous_set_up;
+        return;
+    }
+
+    std::error_code code;
+    files_provider().remove(paths_.snapshot_file(installation.data_path, installation.manifest_sha256), code);
+    std::string error;
+
+    if (!DiscImporter::remove_modified(installation, error)) {
+        QMessageBox::warning(this, ui_text::game_files, QString(ui_text::remove_disc_failed).arg(QString::fromStdString(error), folder));
+    }
+
+    if (!settings_.active_installation) {
+        show_welcome();
+    } else if (was_active) {
+        validate_installation(false);
+    }
+}
 }

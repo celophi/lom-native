@@ -61,8 +61,8 @@ class AppPaths {
     std::filesystem::path default_games_root() const;
 
     /**
-     * @brief Report the default save folder of a release. The US default is the game's existing card location.
-     * @param release_id Release identifier.
+     * @brief Report the default save folder of a game disc. The US default is the game's existing card location.
+     * @param release_id Its Installation::key(): a release, or a modified disc of one, which has its own.
      */
     std::filesystem::path default_save_root(const std::string& release_id) const;
 

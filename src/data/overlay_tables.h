@@ -72,6 +72,13 @@ typedef struct
     uint32_t end[LOM_GAME_COUNT];
 } LomTextChartPlace;
 
+typedef struct
+{
+    const char* name;
+    const char* path;
+    uint32_t offset[LOM_GAME_COUNT];
+} LomTextResourcePlace;
+
 /**
  * @brief Which game a disc serial is.
  * @param serial "SLUS-01013" or "SLPS-02170".
@@ -169,6 +176,20 @@ int lom_land_spare(uint32_t land);
  *         disc.
  */
 const LomTextChartPlace* lom_text_chart_place(void);
+
+/**
+ * @brief Count the text resources the game's words come from, which a language pack replaces.
+ * @return How many.
+ */
+uint32_t lom_text_resource_count(void);
+
+/**
+ * @brief One of the text resources the game's words come from. Most are a count of tables and each one's offset from
+ *        the resource's start; FIELD's and the card screens' are one table on their own.
+ * @param index Which, below lom_text_resource_count().
+ * @return Its name, like "menu", the overlay's path, and the resource's offset in the unpacked overlay on each disc.
+ */
+const LomTextResourcePlace* lom_text_resource_at(uint32_t index);
 
 #ifdef __cplusplus
 }

@@ -71,7 +71,12 @@ QString image_details(const DiscImporter::Identification& identification, const 
                    .arg(QString::fromStdString(identification.recognized->serial));
     }
 
-    if (identification.layout == DiscImage::cooked_layout) {
+    using Status = DiscImporter::Identification::Status;
+
+    if (identification.status == Status::Modified || identification.status == Status::ChangedExecutable) {
+        out += QLatin1Char('\n');
+        append_list(out, "Files that differ from the supported edition", identification.problems);
+    } else if (identification.layout == DiscImage::cooked_layout) {
         out += QStringLiteral("\nISO images are accepted when every file matches the trusted file list of a supported edition.\n");
         append_list(out, "Files that differ from the supported edition", identification.problems);
     } else {
@@ -113,6 +118,13 @@ ProblemText::Message ProblemText::for_image(const DiscImporter::Identification& 
 
     case Status::UnsupportedLayout:
         return {ui_text::layout_title, ui_text::layout_body, details};
+
+    case Status::Modified:
+        return {ui_text::modified_title, QString(ui_text::modified_body).arg(QString::fromStdString(identification.recognized->display_name)), details};
+
+    case Status::ChangedExecutable:
+        return {ui_text::changed_executable_title, QString(ui_text::changed_executable_body).arg(QString::fromStdString(identification.recognized->executable)),
+                details};
 
     case Status::Supported:
     case Status::UnknownIdentity:

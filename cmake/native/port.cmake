@@ -83,7 +83,9 @@ set(LOM_NATIVE_PORT_SOURCES
     src/remaster/remaster_movies.c
     src/remaster/remaster_screens.c
     src/remaster/remaster_text.c
+    src/remaster/remaster_text_check.c
     src/remaster/remaster_text_encyclopedia.c
+    src/remaster/remaster_text_export.c
     src/remaster/remaster_text_glyphs.c
     src/remaster/remaster_text_items.c
     src/remaster/remaster_text_markup.c

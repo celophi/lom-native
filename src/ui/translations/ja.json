@@ -164,10 +164,9 @@
   "recordings_arranged": "アレンジ",
   "remaster_effects_label": "効果音",
   "remaster_effects_help": "リマスターの効果音の録音です。次の効果音から反映されます。",
-  "remaster_text_label": "テキスト",
-  "remaster_text_help": "PS1のテキストの代わりに、リマスターの改訂されたテキストを使います。次の部屋かメニューから反映されます。",
   "language_label": "言語",
-  "language_help": "テキストをリマスターのどの言語にするか。次の部屋かメニューから反映されます。",
+  "language_help": "ゲームのテキストの言語。PS1のもの、オンのときはリマスターの言語、またはModが追加する言語です。次の部屋かメニューから反映されます。",
+  "language_original": "オリジナル (PS1)",
   "language_english": "英語",
   "language_german": "ドイツ語",
   "language_french": "フランス語",
@@ -177,5 +176,5 @@
   "language_chinese_simplified": "中国語（簡体字）",
   "language_chinese_traditional": "中国語（繁体字）",
   "restore_remaster_label": "リマスターの設定を初期値に戻す",
-  "restore_remaster_help": "すべてオン、オリジナルの録音、英語のテキストです。"
+  "restore_remaster_help": "すべてオン、オリジナルの録音です。"
 }

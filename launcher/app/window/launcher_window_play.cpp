@@ -105,7 +105,7 @@ void LauncherWindow::launch() {
     }
 
     const std::filesystem::path root = save_root();
-    const bool is_default = root == paths_.default_save_root(release->id);
+    const bool is_default = root == paths_.default_save_root(active_key());
     SaveFolder::Inspection inspection = SaveFolder::inspect(root, catalog_, release->id);
 
     if (inspection.status == SaveFolder::Status::Missing && is_default) {
@@ -174,7 +174,7 @@ QString LauncherWindow::bug_report_summary(const std::filesystem::path& run_pref
     text += QStringLiteral("os: %1 (%2 %3, %4)\n")
                 .arg(QSysInfo::prettyProductName(), QSysInfo::kernelType(), QSysInfo::kernelVersion(), QSysInfo::currentCpuArchitecture());
     text += QStringLiteral("install: %1\n").arg(install);
-    text += QStringLiteral("game data: %1\n").arg(release ? QString::fromStdString(release->id) : QStringLiteral("none"));
+    text += QStringLiteral("game data: %1\n").arg(release ? QString::fromStdString(active_key()) : QStringLiteral("none"));
     text += QStringLiteral("game data folder: %1\n")
                 .arg(settings_.active_installation ? AppPaths::to_text(settings_.active_installation->data_path) : QStringLiteral("none"));
     text += QStringLiteral("save folder: %1\n").arg(AppPaths::to_text(save_root()));

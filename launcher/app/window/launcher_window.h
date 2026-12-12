@@ -259,6 +259,15 @@ class LauncherWindow : public QMainWindow {
     void open_game_files();
 
     /**
+     * @brief Remove a modified disc once the player agrees: forget it, delete
+     *        its copied files and keep its saves. When it was the one Play
+     *        starts, the edition it was made from is played instead, or
+     *        another game disc set up, or the welcome page asks for one.
+     * @param key Its Installation::key().
+     */
+    void remove_modified_disc(const std::string& key);
+
+    /**
      * @brief Show the mods: turn them on and off, order, add and remove them.
      */
     void open_mods();
@@ -383,6 +392,26 @@ class LauncherWindow : public QMainWindow {
     const ReleaseCatalog::Release* active_release() const;
 
     /**
+     * @brief Report what the active installation is kept as: its release, or a modified disc's (Installation::key()).
+     * @return The key, or empty when nothing is set up.
+     */
+    std::string active_key() const;
+
+    /**
+     * @brief Name a game disc for people.
+     * @param release Its release.
+     * @param modified Whether it's a modified disc of that release.
+     * @return The release's name, or that of a modified disc of it.
+     */
+    static QString edition_name(const ReleaseCatalog::Release& release, bool modified);
+
+    /**
+     * @brief Warn that a disc has been modified and isn't supported, and set it up only if the player still wants to.
+     * @param identification A Modified identification.
+     */
+    void confirm_modified(const DiscImporter::Identification& identification);
+
+    /**
      * @brief Report the save folder of the active edition.
      * @return Chosen or default folder.
      */
@@ -397,7 +426,7 @@ class LauncherWindow : public QMainWindow {
 
     /**
      * @brief Make a new installation active and show Ready. It's also kept as
-     *        its edition's, beside the other edition's, if that's set up.
+     *        its edition's, under its Installation::key(), beside the others set up.
      * @param installation Verified installation.
      */
     void activate(const Installation& installation);
@@ -405,8 +434,8 @@ class LauncherWindow : public QMainWindow {
     /**
      * @brief Play the other edition set up instead: make its installation
      *        active and save that. Its files are checked after.
-     * @param release_id The edition's release id; one that isn't set up, or
-     *        a change while the game runs, is ignored.
+     * @param release_id The edition's Installation::key(); one that isn't set
+     *        up, or a change while the game runs, is ignored.
      * @return True when it's the one Play starts now.
      */
     bool switch_version(const std::string& release_id);

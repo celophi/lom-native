@@ -10,7 +10,7 @@
 namespace lom::mods
 {
 
-constexpr int mod_api = 6;
+constexpr int mod_api = 7;
 
 constexpr int relations_api = 2;
 
@@ -22,11 +22,15 @@ constexpr int seed_api = 5;
 
 constexpr int per_game_api = 6;
 
+constexpr int text_api = 7;
+
 constexpr char manifest_name[] = "mod.json";
 
 constexpr char us_game_serial[] = "SLUS-01013";
 
 constexpr char jp_game_serial[] = "SLPS-02170";
+
+constexpr char default_item_names[] = "{material} {type}";
 
 struct ModVersion
 {
@@ -70,6 +74,17 @@ struct ModOption
     bool per_game = false;
 };
 
+struct ModText
+{
+    std::string file;
+
+    std::string language;
+
+    std::string name;
+
+    std::string item_names;
+};
+
 struct ModManifest
 {
     std::string id;
@@ -105,6 +120,8 @@ struct ModManifest
     std::vector<ModOption> options;
 
     bool seed = false;
+
+    std::optional<ModText> text;
 };
 
 struct ModStanding

@@ -9,11 +9,13 @@
 #include "lom_native_menu.h"
 #include "lom_native_host_audio.h"
 #include "lom_native_remaster.h"
+#include "lom_native_text_pack.h"
 #include "lom_native_widescreen.h"
 #include "menu_glyphs.h"
 #include "menu_runtime.h"
 #include "menu_text.h"
 
+#include <cstring>
 #include <string>
 
 namespace lom::settings
@@ -200,6 +202,36 @@ bool GameBackend::game_seed(std::string& seed) const
 void GameBackend::set_text_language(int value)
 {
     lom_native_remaster_set_text_language(value);
+}
+
+int GameBackend::language_pack_count() const
+{
+    return static_cast<int>(lom_native_text_pack_count());
+}
+
+std::string GameBackend::language_pack_name(int index) const
+{
+    const LomTextPack* pack = index >= 0 ? lom_native_text_pack_at(static_cast<std::size_t>(index)) : nullptr;
+    return pack ? pack->name : "";
+}
+
+int GameBackend::language_pack_chosen() const
+{
+    for (std::size_t i = 0; i < lom_native_text_pack_count(); ++i)
+    {
+        if (std::strcmp(lom_native_text_pack_at(i)->language, lom_native_text_pack_chosen()) == 0)
+        {
+            return static_cast<int>(i);
+        }
+    }
+
+    return -1;
+}
+
+void GameBackend::choose_language_pack(int index)
+{
+    const LomTextPack* pack = index >= 0 ? lom_native_text_pack_at(static_cast<std::size_t>(index)) : nullptr;
+    lom_native_text_pack_choose(pack ? pack->language : nullptr);
 }
 
 void GameBackend::resume()

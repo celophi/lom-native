@@ -16,7 +16,7 @@ class ProblemText {
     };
 
     /**
-     * @brief Describe an image that cannot be used.
+     * @brief Describe an image that cannot be used, or one that's been modified, before it's set up anyway.
      * @param identification Identification result other than Supported.
      * @param catalog Releases, for the expected identities.
      */

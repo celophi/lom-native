@@ -2,6 +2,8 @@
 #include "lom_native_env.h"
 #include "lom_native_remaster.h"
 #include "lom_native_text.h"
+#include "lom_native_text_pack.h"
+#include "overlays/field/field_text.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -22,12 +24,15 @@
 #define WORKSHOP_NAMES 0x38
 #define TYPES 36
 #define MATERIALS 64
+#define ITEM_NAME_LIMIT 21
 
 typedef struct
 {
     const char* key;
     const char* words;
 } RemasterWord;
+
+void field_set_text_macro(s32 slot, u8* text, u8 character_limit);
 
 static RemasterFilesProviderFake s_files_fake;
 static DiscFilesProviderFake s_disc_fake;
@@ -41,6 +46,14 @@ static RemasterWord s_german_named[] = {{"wpn_10", "Erdspalter"}, {"arm_05", "Pe
 static RemasterWord s_french_words[] = {{"wpn_00:", "Couteau"}, {"mtr_00:", "Menos"}};
 static RemasterWord s_spanish_words[] = {{"wpn_00:", "Daga"}, {"mtr_00:", "Menos"}};
 static int s_text = LOM_REMASTER_TEXT_GERMAN;
+static const char* s_remaster_folder = REMASTER_FOLDER;
+static LomTextPackString s_pack_words[2] = {{"mtr_00:", "Menos"}, {"wpn_00:", "Faca"}};
+static LomTextPackTable s_pack_tables[1] = {{"name", s_pack_words, 2}};
+static LomTextPack s_pack = {"pt-BR", "Portugu\xC3\xAAs (Brasil)", "{type} de {material}", s_pack_tables, 1};
+static LomTextPackString s_spanish_pack_words[2] = {{"mtr_00:", "Menos"}, {"wpn_00:", "Daga"}};
+static LomTextPackTable s_spanish_tables[1] = {{"name", s_spanish_pack_words, 2}};
+static LomTextPack s_spanish = {"es", "Espa\xC3\xB1ol", "{type} de {material}", s_spanish_tables, 1};
+static const LomTextPack* s_pack_picked_next;
 static const char* s_saved_name = "Menos Knife";
 static unsigned char s_workshop[0x120];
 static const unsigned char* s_name;
@@ -141,10 +154,17 @@ static void when_the_game_shows_an_items_name(void)
     the_remaster_has_text("ES_ES", s_spanish_words, 2, NULL, 0);
     the_disc_has_the_workshop();
     snprintf(text, sizeof(text), "%d", s_text);
-    setenv(LOM_ENV_REMASTER_ROOT, REMASTER_FOLDER, 1);
+    setenv(LOM_ENV_REMASTER_ROOT, s_remaster_folder, 1);
     setenv(LOM_ENV_REMASTER_TEXT, text, 1);
     lom_native_cd_set_disc_root(DISC);
     lom_native_remaster_initialize();
+
+    if (s_pack_picked_next)
+    {
+        field_set_text_macro(0, (u8*)s_saved_name, ITEM_NAME_LIMIT);
+        lom_native_text_pack_use(s_pack_picked_next);
+    }
+
     s_name = lom_native_text_item_name((const unsigned char*)s_saved_name);
 }
 
@@ -248,6 +268,70 @@ SPECIFICATION(keeps_the_ps1_names_with_the_ps1_text, "Item name should keep the 
     when_the_game_shows_an_items_name();
 
     CHECK(strcmp((const char*)s_name, "Menos Knife") == 0);
+}
+
+/**
+ * @brief Given a Portuguese language pack whose made items go type first, and no Remaster; when the game shows a made
+ *        item's name; then it's joined the pack's way.
+ */
+SPECIFICATION(names_made_items_the_packs_way, "Item name should join a made item's material and type the way a language pack says")
+{
+    s_remaster_folder = "/nowhere";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Faca de Menos") == 0);
+    CHECK(lom_native_text_type_first() == 1);
+}
+
+/**
+ * @brief Given a Portuguese language pack whose material is Baobá, whose á is the port's first extra letter, the byte
+ *        after it the same as the PS1's new line; when the game shows a made item's name; then it's the pack's name
+ *        with its á, as a letter's byte isn't taken for a new line, which an item's name can't have.
+ */
+SPECIFICATION(names_made_items_with_accents, "Item name should keep a language pack's made item name with an accented letter")
+{
+    s_remaster_folder = "/nowhere";
+    s_pack_words[0].text = "Baob\xC3\xA1";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Faca de Baob\x19\x01") == 0);
+}
+
+/**
+ * @brief Given a language pack whose made items go material first; when the game asks which goes first; then it's the
+ *        material.
+ */
+SPECIFICATION(puts_the_material_first_when_the_pack_does, "Item name should put the material first when a language pack does")
+{
+    s_remaster_folder = "/nowhere";
+    s_pack.item_names = "{material} {type}";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Menos Faca") == 0);
+    CHECK(lom_native_text_type_first() == 0);
+}
+
+/**
+ * @brief Given the Portuguese language pack is in use when a dialog puts a Menos knife's name in a text macro, and the
+ *        player then picks the Spanish pack; when the game shows the knife's name, which makes the Spanish names; then
+ *        it's the Spanish name, and the macro still has the Portuguese one it was given.
+ */
+SPECIFICATION(keeps_a_macros_name_when_the_pack_changes, "Item name should stay in a text macro when the player picks another language pack")
+{
+    s_remaster_folder = "/nowhere";
+    lom_native_text_pack_use(&s_pack);
+    s_pack_picked_next = &s_spanish;
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Daga de Menos") == 0);
+    CHECK(strcmp((const char*)g_field_text_macros[0].text, "Faca de Menos") == 0);
 }
 
 int main(int argc, char** argv)

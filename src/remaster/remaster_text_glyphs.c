@@ -31,6 +31,7 @@ typedef struct
 } Letter;
 
 static const Letter s_letters[] = {
+    {0},
     {0xE1, 'a', ACUTE},
     {0xE0, 'a', GRAVE},
     {0xE2, 'a', CIRCUMFLEX},
@@ -93,6 +94,8 @@ static const Letter s_letters[] = {
     {0x2192, 0, DRAWN, 8, {"", "", "", "", "....#..", ".....#.", "#######", ".....#.", "....#.."}},
     {0x2190, 0, DRAWN, 8, {"", "", "", "", "..#....", ".#.....", "#######", ".#.....", "..#...."}},
     {0x2191, 0, DRAWN, 6, {"", "..#..", ".###.", "#.#.#", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."}},
+    {0xC3, 'A', TILDE},
+    {0xD5, 'O', TILDE},
 };
 
 #define LETTERS (sizeof(s_letters) / sizeof(s_letters[0]))
@@ -256,13 +259,18 @@ static void add_accent(uint16_t rows[12], int accent, int left, int right, int t
  * @brief Build an extra letter: copy its base letter from the PS1 font and add
  *        its accent, or draw it from its picture.
  * @param index Which letter.
- * @return 1, or 0 when the font has no base letter.
+ * @return 1, or 0 when the font has no base letter or it's the empty first one.
  */
 static int build(int index)
 {
     const Letter* letter = &s_letters[index];
     uint16_t rows[12] = {0};
     int width = letter->width;
+
+    if (!letter->code_point)
+    {
+        return 0;
+    }
 
     if (letter->accent == DRAWN)
     {
@@ -628,7 +636,7 @@ uint32_t remaster_text_letter_code(int index)
 
 int remaster_text_letter_index(uint32_t c)
 {
-    for (size_t i = 0; i < LETTERS; ++i)
+    for (size_t i = 1; i < LETTERS; ++i)
     {
         if (s_letters[i].code_point == c)
         {

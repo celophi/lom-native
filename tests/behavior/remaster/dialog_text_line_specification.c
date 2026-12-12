@@ -44,6 +44,7 @@ static int s_switch = 1;
 static int s_cleared = 0;
 static int s_scrolled = 0;
 static int s_clip_top = 150;
+static int s_rise = 0;
 static SPRT s_sprites[LINE_SPRITES];
 
 /**
@@ -59,7 +60,8 @@ static void setup(void)
 }
 
 /**
- * @brief Start the game with the launcher's settings, then have one of FIELD's text windows type some letters into one
+ * @brief Start the game with the launcher's settings, its Latin font's letters reaching s_rise above a capital's top,
+ *        then have one of FIELD's text windows type some letters into one
  *        of its lines with its text palette loaded, ten pixels apart, perhaps rub its lines out or scroll them, and then
  *        build its second line's sprites from its text cache, hand them to the port and draw them, as FIELD does each
  *        frame.
@@ -69,7 +71,7 @@ static void when_a_text_window_draws_a_line(void)
     size_t size = 0;
     unsigned char* art = remaster_psb_picture_file(s_window_pictures, 2, &size);
     remaster_files_provider_fake_add(&s_files_fake, DATA "message_window.psb.m", art, size);
-    unsigned char* font = remaster_psb_font_file("Y\0O\0U\0", 45, &size);
+    unsigned char* font = remaster_psb_font_file_rising("Y\0O\0U\0", 45, s_rise, &size);
     remaster_files_provider_fake_add(&s_files_fake, DATA "system/font/font_us.psb.m", font, size);
     unsigned char* symbols = remaster_psb_font_file("\xE2\x97\x8B\0\xE2\x80\x9D\0", 52, &size);
     remaster_files_provider_fake_add(&s_files_fake, DATA "system/font/font_jp.psb.m", symbols, size);
@@ -114,15 +116,15 @@ static void when_a_text_window_draws_a_line(void)
 
 /**
  * @brief Given the defaults, "YOU" typed into the line; when it's drawn; then it's written in the Remaster's font over
- *        the line's sprites, as one picture from the line's left and top a 4.5th of the font's size, in its palette's
- *        colour, and none of the PS1's lettering is left.
+ *        the line's sprites, as one picture a 4.5th of the font's size from the line's left and from 4 pixels above its
+ *        top, the room an accent over a capital takes, in its palette's colour, and none of the PS1's lettering is left.
  */
 SPECIFICATION(writes_the_line_in_the_remasters_font, "Dialog text line should write what's typed in the Remaster's font in the window's colours")
 {
     when_a_text_window_draws_a_line();
 
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 150, 52, 150, 20, 162, 52, 162}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){20, 146, 52, 146, 20, 162, 52, 162}, sizeof(int[8])) == 0);
     CHECK(s_renderer_fake.quads[0].colour == hd_renderer_fake_written(0x6A4A31));
     CHECK(s_sprites[0].code != SPRITE_CODE && s_sprites[1].code != SPRITE_CODE);
 }
@@ -166,6 +168,29 @@ SPECIFICATION(writes_the_closing_quote_curly, "Dialog text line should write the
     when_a_text_window_draws_a_line();
 
     CHECK(s_renderer_fake.quad_count == 1);
+}
+
+/**
+ * @brief Given letters that reach 8 of the font's pixels above a capital's top, as an accent over a capital does; when
+ *        the line is drawn; then the whole of each is written, as tall as the letter is, with no rows cut off its top.
+ */
+SPECIFICATION(writes_an_accent_over_a_capital_whole, "Dialog text line should write an accent over a capital without cutting off its top")
+{
+    s_rise = 8;
+
+    when_a_text_window_draws_a_line();
+
+    CHECK(s_renderer_fake.quad_count == 1);
+    const HdRendererFakeQuad* quad = &s_renderer_fake.quads[0];
+    int rows = 0;
+
+    for (int v = quad->uv[1]; v < quad->uv[7]; ++v)
+    {
+        rows +=
+            hd_renderer_fake_uploaded(&s_renderer_fake, HD_RENDERER_FAKE_PICTURES, (int)quad->clut, quad->uv[0] + 10, v) == hd_renderer_fake_written(0x6A4A31);
+    }
+
+    CHECK(rows == 52 + 8);
 }
 
 /**

@@ -89,6 +89,13 @@ class DiskModFilesProvider : public ModFilesProvider
 
         return true;
     }
+
+    bool make_folder(const std::filesystem::path& path) override
+    {
+        std::error_code failed;
+        std::filesystem::create_directories(path, failed);
+        return std::filesystem::is_directory(path, failed);
+    }
 };
 
 DiskModFilesProvider disk;

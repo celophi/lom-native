@@ -34,6 +34,8 @@ lom_native_runtime_test(lom-remaster-files-provider-contract tests/providers/rem
 lom_native_runtime_test(lom-hd-renderer-provider-contract tests/providers/hd_renderer_provider_contract.c)
 lom_native_runtime_test(lom-disc-files-provider-contract tests/providers/disc_files_provider_contract.c)
 lom_native_runtime_test(lom-remaster-screens-test tests/unit/remaster_screens_test.c)
+lom_native_runtime_test(lom-remaster-text-markup-test tests/unit/remaster_text_markup_test.c)
+lom_native_runtime_test(lom-remaster-text-export-test tests/unit/remaster_text_export_test.c)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
         save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words screen_transition ring_menu_close
@@ -181,6 +183,8 @@ lom_native_runtime_test(lom-field-heap-component tests/component/field_heap_comp
 
 lom_native_runtime_test(lom-wmap-callback-tables-integration tests/integration/wmap_callback_tables_integration.c)
 lom_native_runtime_test(lom-mod-overlay-edits-integration tests/integration/mod_overlay_edits_integration.c)
+lom_native_runtime_test(lom-text-export-integration tests/integration/text_export_integration.c)
+lom_native_runtime_test(lom-text-check-integration tests/integration/text_check_integration.c)
 target_compile_definitions(lom-mod-overlay-edits-integration PRIVATE _POSIX_C_SOURCE=200809L)
 
 lom_native_runtime_test(lom-overlay-integration tests/integration/overlay_integration.c)

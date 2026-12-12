@@ -52,7 +52,14 @@ bool writable_directory(const std::filesystem::path& directory) {
 void LauncherWindow::validate_installation(bool full_check) {
     const Installation installation = *settings_.active_installation;
     const ReleaseCatalog::Release* release = catalog_.by_id(installation.release_id);
-    const FileManifest* manifest = release == nullptr ? nullptr : manifest_for(*release);
+    FileManifest modified_files;
+    const FileManifest* manifest = nullptr;
+
+    if (release != nullptr && !installation.modified) {
+        manifest = manifest_for(*release);
+    } else if (release != nullptr && DiscImporter::modified_files(installation, modified_files)) {
+        manifest = &modified_files;
+    }
     const QString folder = AppPaths::to_text(installation.data_path);
 
     if (manifest == nullptr || manifest->aggregate_sha256() != installation.manifest_sha256) {
@@ -154,7 +161,7 @@ void LauncherWindow::identify_image(const std::filesystem::path& path) {
             return;
         }
 
-        if (identification->status != Status::Supported) {
+        if (identification->status != Status::Supported && identification->status != Status::Modified) {
             show_problem(
                 ProblemText::for_image(*identification, catalog_), ui_text::choose_another,
                 [this]() {
@@ -187,6 +194,12 @@ void LauncherWindow::identify_image(const std::filesystem::path& path) {
         }
 
         settings_.last_image_directory = path.parent_path();
+
+        if (identification->status == Status::Modified) {
+            confirm_modified(*identification);
+            return;
+        }
+
         install_image(*identification);
     };
 
@@ -196,6 +209,18 @@ void LauncherWindow::identify_image(const std::filesystem::path& path) {
     task_->start([identification, path, catalog, clock, random](const Progress& progress) {
         *identification = DiscImporter(*catalog, *clock, *random).identify(path, progress);
     });
+}
+
+void LauncherWindow::confirm_modified(const DiscImporter::Identification& identification) {
+    show_problem(
+        ProblemText::for_image(identification, catalog_), ui_text::choose_another,
+        [this]() {
+            show_welcome();
+        },
+        ui_text::use_anyway,
+        [this, identification]() {
+            install_image(identification);
+        });
 }
 
 void LauncherWindow::install_image(const DiscImporter::Identification& identification) {
@@ -218,7 +243,8 @@ void LauncherWindow::install_image(const DiscImporter::Identification& identific
     const std::filesystem::path root = games_root();
     auto result = std::make_shared<DiscImporter::InstallResult>();
     progress_->begin(ui_text::extracting, AppPaths::to_text(identification.selected.filename()));
-    progress_->set_edition(QString(ui_text::recognized_edition).arg(QString::fromStdString(release.display_name)));
+    progress_->set_edition(
+        QString(ui_text::recognized_edition).arg(edition_name(release, identification.status == DiscImporter::Identification::Status::Modified)));
     show_page(Page::Progress);
 
     task_done_ = [this, result, root]() {
@@ -379,6 +405,15 @@ const ReleaseCatalog::Release* LauncherWindow::active_release() const {
     return settings_.active_installation ? catalog_.by_id(settings_.active_installation->release_id) : nullptr;
 }
 
+std::string LauncherWindow::active_key() const {
+    return settings_.active_installation ? settings_.active_installation->key() : std::string();
+}
+
+QString LauncherWindow::edition_name(const ReleaseCatalog::Release& release, bool modified) {
+    const QString name = QString::fromStdString(release.display_name);
+    return modified ? QString(ui_text::modified_edition).arg(name) : name;
+}
+
 const FileManifest* LauncherWindow::manifest_for(const ReleaseCatalog::Release& release) {
     const auto cached = manifests_.find(release.id);
 
@@ -400,7 +435,7 @@ void LauncherWindow::activate(const Installation& installation) {
     const std::optional<Installation> previous = settings_.active_installation;
     const std::map<std::string, Installation> previous_set_up = settings_.installations;
     settings_.active_installation = installation;
-    settings_.installations[installation.release_id] = installation;
+    settings_.installations[installation.key()] = installation;
     expected_release_.clear();
     QString error;
 
@@ -470,7 +505,7 @@ void LauncherWindow::refresh_ready() {
     const ReleaseCatalog::Release* release = active_release();
 
     if (release != nullptr) {
-        ready_->set_edition(QString::fromStdString(release->display_name));
+        ready_->set_edition(edition_name(*release, settings_.active_installation->modified));
         ready_->set_save_folder(AppPaths::to_text(save_root()));
         ready_->set_remaster_status(remaster_status());
     }

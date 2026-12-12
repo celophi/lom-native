@@ -36,7 +36,8 @@ static constexpr char resolution_field_text[] = "resolution=2\n";
 static constexpr char bad_widescreen_text[] = "widescreen=2\nwidescreen=yes\nwidescreen=-1\nwidescreen=1x\n";
 static constexpr char bad_remaster_text[] = "hd_backgrounds=2\nhd_backgrounds=off\nhd_pictures=2\nhd_pictures=no\nhd_movies=2\nhd_movies=off\ntext=9\ntext=-"
                                             "1\nsoundtrack=3\nsoundtrack=-1\nsoundtrack=1x\nremaster=2\nhd_faces=x\nhd_world_map=-1\nremaster_music=on\n"
-                                            "arranged_music=2\ntext_language=0\ntext_language=9\nremaster_text=yes\n";
+                                            "arranged_music=2\ntext_language=0\ntext_language=9\nremaster_text=yes\ntext_pack=pt_BR\n"
+                                            "text_pack=../pt\ntext_pack=abcdefghijklmnopqrstuvwxyz0123456789\n";
 static constexpr char old_remaster_choices[] = "hd_pictures=0\nsoundtrack=2\nremaster_effects=1\ntext=3\n";
 static constexpr char old_remaster_defaults[] = "hd_pictures=1\nsoundtrack=0\nremaster_effects=0\ntext=0\n";
 static constexpr char bad_category_text[] = "music_volume=101\nmusic_volume=-5\nmusic_mute=2\nsfx_volume=50x\nsfx_mute=yes\n";
@@ -170,6 +171,7 @@ int main(int argc, char** argv)
     remaster.remaster_effects = false;
     remaster.remaster_text = false;
     remaster.text_language = 3;
+    remaster.text_pack = "pt-BR";
     CHECK(store.save(remaster, PreferenceStore::SaveReason::Changed));
     CHECK(reload.load(path, defaults) == remaster);
     CHECK(store.save(next, PreferenceStore::SaveReason::Changed));
@@ -213,6 +215,7 @@ int main(int argc, char** argv)
     CHECK(!loaded.display.widescreen);
     CHECK(loaded.remaster && loaded.hd_backgrounds && loaded.hd_faces && loaded.hd_world_map && loaded.hd_menu && loaded.hd_saves && loaded.hd_hero_select &&
           loaded.hd_dialog && loaded.hd_shop && loaded.hd_movies && loaded.remaster_music && !loaded.arranged_music && loaded.remaster_text && loaded.text_language == 1);
+    CHECK(loaded.text_pack.empty());
     CHECK(loaded.audio.categories == defaults.audio.categories);
     std::puts(success_message);
 }

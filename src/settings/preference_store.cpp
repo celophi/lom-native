@@ -1,6 +1,8 @@
 #include "preference_store.h"
 #include "../input/binding_policy.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <fstream>
@@ -26,6 +28,10 @@ constexpr int volume_value_count = AudioLevel::maximum_volume + 1;
 constexpr char file_heading[] = "# Legend of Mana native preferences\n";
 
 constexpr char mod_option_prefix[] = "mod_option:";
+
+constexpr char text_pack_key[] = "text_pack=";
+
+constexpr std::size_t max_language_length = 35;
 
 constexpr char filter_key[] = "filter=";
 
@@ -256,6 +262,36 @@ void read_mod_option(const std::string& line, std::map<std::string, std::string>
 }
 
 /**
+ * @brief Read the language of the language pack the player chose from a line like "text_pack=pt-BR".
+ * @param line The line.
+ * @param language Gets the language, when the line is one and its tag is only letters, digits and dashes.
+ */
+void read_text_pack(const std::string& line, std::string& language)
+{
+    const std::string prefix = text_pack_key;
+
+    if (line.compare(0, prefix.size(), prefix) != 0)
+    {
+        return;
+    }
+
+    std::string tag = line.substr(prefix.size());
+
+    while (!tag.empty() && (tag.back() == '\r' || tag.back() == ' '))
+    {
+        tag.pop_back();
+    }
+
+    const bool valid = tag.size() <= max_language_length &&
+                       std::all_of(tag.begin(), tag.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-'; });
+
+    if (valid)
+    {
+        language = tag;
+    }
+}
+
+/**
  * @brief Encode a complete preference snapshot in the existing text format.
  * @param preferences Snapshot to encode.
  * @return Serialized settings and per-player mappings.
@@ -268,6 +304,11 @@ std::string serialize(const Preferences& preferences)
     for (const Field& field : fields)
     {
         output << field.key << field.get(preferences) << '\n';
+    }
+
+    if (!preferences.text_pack.empty())
+    {
+        output << text_pack_key << preferences.text_pack << '\n';
     }
 
     for (const auto& [key, choice] : preferences.mod_options)
@@ -320,6 +361,7 @@ Preferences PreferenceStore::load(std::string path, const Preferences& defaults)
         }
 
         read_mod_option(line, persisted_.mod_options);
+        read_text_pack(line, persisted_.text_pack);
 
         for (int port = 0; port < player_count; ++port)
         {

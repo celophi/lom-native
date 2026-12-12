@@ -1,4 +1,4 @@
-assert(lom.api == 6)
+assert(lom.api >= 6)
 assert(lom.scenes.count == 2)
 assert(lom.scenes.path(0) == "ANA/MAPINFO/S.IMG" and lom.scenes.path(1) == "ANA/MAPINFO/A.IMG")
 assert(lom.scenes.path(2) == nil and lom.scenes.path(-1) == nil)

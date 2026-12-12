@@ -1,0 +1,15 @@
+{
+  "id": "pt",
+  "name": "Pt",
+  "version": "1.0.0",
+  "author": "lom-native tests",
+  "description": "A test mod.",
+  "game": "SLUS-01013",
+  "api": 7,
+  "text": {
+    "file": "text/pt-BR.json",
+    "language": "pt-BR",
+    "name": "Português (Brasil)",
+    "item_names": "{type} de {material}"
+  }
+}

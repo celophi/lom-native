@@ -60,6 +60,14 @@ class GameBackend final : public MenuBackend
 
     void set_text_language(int value) override;
 
+    int language_pack_count() const override;
+
+    std::string language_pack_name(int index) const override;
+
+    int language_pack_chosen() const override;
+
+    void choose_language_pack(int index) override;
+
     void resume() override;
 
     void request_quit() override;

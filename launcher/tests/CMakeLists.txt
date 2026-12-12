@@ -85,7 +85,8 @@ if(TARGET lom-launcher)
         behavior/launcher_window/read_whats_new_specification.cpp
         behavior/launcher_window/report_bug_specification.cpp
         behavior/launcher_window/toggle_theme_specification.cpp
-        behavior/launcher_window/use_extracted_folder_specification.cpp)
+        behavior/launcher_window/use_extracted_folder_specification.cpp
+        behavior/launcher_window/use_modified_disc_specification.cpp)
     target_include_directories(lom-launcher-specs PRIVATE behavior/common)
     target_link_libraries(lom-launcher-specs PRIVATE lom_launcher_app_lib lom_launcher_test_support GTest::gmock GTest::gtest)
     target_compile_options(lom-launcher-specs PRIVATE ${LOM_LAUNCHER_WARNINGS})

@@ -13,6 +13,16 @@ extern "C"
 #define LOM_NATIVE_TEXT_BREAK_BEFORE 1
 #define LOM_NATIVE_TEXT_BREAK_AFTER 2
 
+#define LOM_NATIVE_TEXT_PACK 100
+
+    /**
+     * @brief Which text the game's strings are in, from the next scene or menu on: a mod's language pack when one is
+     *        on, else the Remaster's language when its Text switch is on, else the PS1's. The Japanese disc keeps its
+     *        own.
+     * @return LOM_NATIVE_TEXT_PACK, or LOM_REMASTER_TEXT_* (LOM_REMASTER_TEXT_PS1 for the PS1's).
+     */
+    int lom_native_text_language(void);
+
     /**
      * @brief Say where FIELD's text may break a line around one of the CJK
      *        font's characters.
@@ -23,7 +33,7 @@ extern "C"
     int lom_native_text_breaks(int code);
 
     /**
-     * @brief Check whether the Remaster's text is in use, so FIELD's text can
+     * @brief Check whether the Remaster's text or a language pack is in use, so FIELD's text can
      *        have the port's extra letters and three-byte characters in it.
      *        With the PS1's text, those codes are the PS1's own and mean what
      *        they meant there.

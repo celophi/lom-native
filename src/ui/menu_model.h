@@ -132,6 +132,32 @@ class MenuBackend
     virtual void set_text_language(int value) = 0;
 
     /**
+     * @brief Count the language packs the mods that are on bring, one to a language, for General's Language.
+     * @return How many.
+     */
+    virtual int language_pack_count() const = 0;
+
+    /**
+     * @brief Name one of the language packs, as its mod names its language.
+     * @param index Which.
+     * @return Its language's name, in that language, like "Português (Brasil)".
+     */
+    virtual std::string language_pack_name(int index) const = 0;
+
+    /**
+     * @brief Say which language pack the player chose, when one in that language is there.
+     * @return Its index, or -1 for none.
+     */
+    virtual int language_pack_chosen() const = 0;
+
+    /**
+     * @brief Choose a language pack for the game's text, from the next room or menu; the choice is saved with the
+     *        player's preferences.
+     * @param index Which, or -1 for none.
+     */
+    virtual void choose_language_pack(int index) = 0;
+
+    /**
      * @brief Count the mods that are on and asked for a switch here, in F1's
      *        Mods page.
      * @return How many.
@@ -498,9 +524,9 @@ class MenuModel
     /**
      * @brief Add the Remaster rows, as Mods lays a mod out: the switch that
      *        turns all of it on or off, each part's switch under it while it's
-     *        on, the arranged soundtrack's and the text's language under
-     *        theirs while they're on, and a row to put them back. Without the
-     *        Remaster, a line saying how to link it.
+     *        on, the arranged soundtrack under Music while it's on, and a row
+     *        to put them back. Without the Remaster, a line saying how to link
+     *        it. Its text is a choice of General's Language.
      * @param rows Where they go.
      */
     void add_remaster_rows(std::vector<MenuRow>& rows) const;
@@ -512,8 +538,36 @@ class MenuModel
      */
     void change_remaster(const MenuRow& row, int step);
 
-    /** @brief Turn all of the Remaster's switches back on, with the original recordings and English text. */
+    /** @brief Turn all of the Remaster's switches back on, with the original recordings, leaving the language as it is. */
     void restore_remaster();
+
+    /**
+     * @brief Check whether Language offers the Remaster's languages: it's linked and on, and this game can show its text.
+     * @return True when it does.
+     */
+    bool remaster_languages_offered() const;
+
+    /**
+     * @brief Name the languages General's Language offers: the PS1's own text, the Remaster's languages when it offers
+     *        them, then each language pack the mods that are on bring, named in its own language.
+     * @return Their names, in the menu's language for all but the packs'.
+     */
+    std::vector<std::string> language_choices() const;
+
+    /**
+     * @brief Say which of language_choices() the game's text is in.
+     * @return Its index: a pack's when one is chosen and offered, else the Remaster's language when its text is on and
+     *         offered, else 0 for the PS1's.
+     */
+    int language_chosen() const;
+
+    /**
+     * @brief Put the game's text in one of language_choices(): a pack's turns the Remaster's text off, so the PS1's is
+     *        what's left if the pack's mod is turned off. The PS1's, while the Remaster's languages aren't offered,
+     *        leaves its text switch as it is, for when they are again.
+     * @param index Which.
+     */
+    void choose_language(int index);
 
     /**
      * @brief Add the Controls rows for the player chosen: their pad, and a row

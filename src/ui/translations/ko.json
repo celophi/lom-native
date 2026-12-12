@@ -164,10 +164,9 @@
   "recordings_arranged": "편곡",
   "remaster_effects_label": "효과음",
   "remaster_effects_help": "리마스터의 효과음 녹음입니다. 다음 효과음부터 적용됩니다.",
-  "remaster_text_label": "텍스트",
-  "remaster_text_help": "PS1 텍스트 대신 리마스터의 수정된 텍스트를 사용합니다. 다음 방이나 메뉴부터 적용됩니다.",
   "language_label": "언어",
-  "language_help": "텍스트를 리마스터의 어느 언어로 할지입니다. 다음 방이나 메뉴부터 적용됩니다.",
+  "language_help": "게임 텍스트의 언어입니다. PS1 원래의 것, 켜져 있을 때는 리마스터의 언어, 또는 모드가 추가하는 언어입니다. 다음 방이나 메뉴부터 적용됩니다.",
+  "language_original": "오리지널 (PS1)",
   "language_english": "영어",
   "language_german": "독일어",
   "language_french": "프랑스어",
@@ -177,5 +176,5 @@
   "language_chinese_simplified": "중국어(간체)",
   "language_chinese_traditional": "중국어(번체)",
   "restore_remaster_label": "리마스터 기본값으로 되돌리기",
-  "restore_remaster_help": "모두 켜고, 오리지널 녹음과 영어 텍스트로 합니다."
+  "restore_remaster_help": "모두 켜고, 오리지널 녹음으로 합니다."
 }

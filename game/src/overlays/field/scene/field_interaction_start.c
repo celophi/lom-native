@@ -1132,20 +1132,42 @@ void field_resolve_talk_window(s32* actor_id, s32* plane, s32* effect, s32* sele
     }
 }
 
+#define FIELD_NAMED_MACRO_BYTES 256
+
+static u8 s_named_macros[FIELD_TEXT_MACRO_COUNT][FIELD_NAMED_MACRO_BYTES];
+
 /**
- * @brief Set a field text macro's replacement string and character budget.
+ * @brief Set a field text macro's replacement string and character budget. An item's name is swapped for its name in
+ *        the language chosen, with no budget. The macro keeps its own copy of it, as a language pack's names are let
+ *        go when the player picks another pack; a name too long to copy keeps the PS1's.
  * @param slot Macro slot index, checked against the upper bound only.
  * @param text Replacement text.
  * @param character_limit Unsigned character budget.
  */
 void field_set_text_macro(s32 slot, u8* text, u8 character_limit)
 {
-    u8* named = (u8*)lom_native_text_item_name(text);
+    const u8* named = lom_native_text_item_name(text);
 
-    if (named != text)
+    if (named != text && slot >= 0 && slot < FIELD_TEXT_MACRO_COUNT)
     {
-        text = named;
-        character_limit = FIELD_TEXT_MACRO_UNLIMITED;
+        u8* copy = s_named_macros[slot];
+        s32 length = 0;
+
+        while (length < FIELD_NAMED_MACRO_BYTES && named[length])
+        {
+            ++length;
+        }
+
+        if (length < FIELD_NAMED_MACRO_BYTES)
+        {
+            for (s32 i = 0; i <= length; ++i)
+            {
+                copy[i] = named[i];
+            }
+
+            text = copy;
+            character_limit = FIELD_TEXT_MACRO_UNLIMITED;
+        }
     }
 
     if (slot < FIELD_TEXT_MACRO_COUNT)

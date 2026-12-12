@@ -139,7 +139,7 @@ SPECIFICATION(writes_the_heroes_caption, "Character select words should write th
 
     CHECK(s_renderer_fake.quad_count == 1);
     CHECK(s_renderer_fake.quads[0].colour == hd_renderer_fake_written(CAPTION_COLOUR));
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){150, 21, 171, 21, 150, 33, 171, 33}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){150, 17, 171, 17, 150, 33, 171, 33}, sizeof(int[8])) == 0);
 }
 
 /**
@@ -153,7 +153,7 @@ SPECIFICATION(writes_the_weapons_caption, "Character select words should write t
     when_the_picker_writes_its_words();
 
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){145, 21, 176, 21, 145, 33, 176, 33}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){145, 17, 176, 17, 145, 33, 176, 33}, sizeof(int[8])) == 0);
 }
 
 /**
@@ -166,7 +166,7 @@ SPECIFICATION(writes_in_the_text_language, "Character select words should be in 
     when_the_picker_writes_its_words();
 
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){140, 21, 181, 21, 140, 33, 181, 33}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){140, 17, 181, 17, 140, 33, 181, 33}, sizeof(int[8])) == 0);
 }
 
 /**
@@ -213,8 +213,8 @@ SPECIFICATION(writes_a_name_a_row, "Character select words should write the Rema
 
     CHECK(s_renderer_fake.quad_count == 7);
     CHECK(s_renderer_fake.quads[0].colour == hd_renderer_fake_written(NAME_COLOUR));
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){63, 68, 74, 68, 63, 80, 74, 80}, sizeof(int[8])) == 0);
-    CHECK(memcmp(s_renderer_fake.quads[6].xy, (int[8]){63, 164, 74, 164, 63, 176, 74, 176}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){63, 64, 74, 64, 63, 80, 74, 80}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[6].xy, (int[8]){63, 160, 74, 160, 63, 176, 74, 176}, sizeof(int[8])) == 0);
 }
 
 /**
@@ -233,7 +233,7 @@ SPECIFICATION(cuts_names_at_the_list, "Character select words should cut the wea
 
     CHECK(s_renderer_fake.quad_count == 8);
     CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){63, 64, 74, 64, 63, 72, 74, 72}, sizeof(int[8])) == 0);
-    CHECK(memcmp(s_renderer_fake.quads[7].xy, (int[8]){63, 172, 74, 172, 63, 176, 74, 176}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[7].xy, (int[8]){63, 168, 74, 168, 63, 176, 74, 176}, sizeof(int[8])) == 0);
 }
 
 /**

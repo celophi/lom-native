@@ -134,6 +134,22 @@ LOM_UI_TEXT(unsupported_body, "The selected game data does not match a supported
                               "Supported releases: NTSC-U (SLUS-01013) and NTSC-J (SLPS-02170).\n"
                               "PAL versions and modified disc images are not supported.\n\nChoose another game source.");
 LOM_UI_TEXT(choose_another, "Choose another source");
+LOM_UI_TEXT(use_anyway, "Use it anyway");
+LOM_UI_TEXT(modified_title, "This disc has been modified");
+LOM_UI_TEXT(modified_body, "This is the %1, but some of its files have been changed.\n\n"
+                           "Modified discs aren't supported. The game may not work properly with it, and crashes or problems on it won't "
+                           "be looked into. Changes to the game work best as mods, which work with the Remaster and with other mods.\n\n"
+                           "You can still use it. It's kept apart from your other game discs, with its own saves.");
+LOM_UI_TEXT(changed_executable_title, "This disc's game program has been changed");
+LOM_UI_TEXT(changed_executable_body, "Its %1 isn't the original, so this disc can't be used, not even as a modified disc. "
+                                     "Changes to the game work as mods instead.");
+LOM_UI_TEXT(modified_edition, "%1, modified disc");
+LOM_UI_TEXT(modified_discs_label, "Modified discs (not supported)");
+LOM_UI_TEXT(modified_discs_note, "Discs with changed files that you chose to use anyway. Each one has its own saves.");
+LOM_UI_TEXT(remove_disc, "Remove...");
+LOM_UI_TEXT(remove_disc_title, "Remove the %1?");
+LOM_UI_TEXT(remove_disc_body, "This deletes its game files from\n%1\n\nIts saves aren't deleted. They stay in\n%2");
+LOM_UI_TEXT(remove_disc_failed, "It's no longer in the launcher, but some of its files couldn't be deleted: %1.\n\nYou can delete this folder yourself:\n%2");
 LOM_UI_TEXT(back, "Back");
 LOM_UI_TEXT(details, "Details");
 LOM_UI_TEXT(missing_track_title, "A disc file is missing");
