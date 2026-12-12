@@ -177,7 +177,8 @@ int remaster_text_char_breaks(uint32_t c);
  *        symbol drawn to match it.
  * @param c The character, as a Unicode code point.
  * @return Its index past the end of the PS1 font (after TEXT_EXTRA), or -1
- *         when there's none.
+ *         when there's none. It's never 0, so the byte after TEXT_EXTRA is
+ *         never the end code: the first entry of the table is left empty.
  */
 int remaster_text_letter_index(uint32_t c);
 

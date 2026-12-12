@@ -286,6 +286,22 @@ SPECIFICATION(names_made_items_the_packs_way, "Item name should join a made item
 }
 
 /**
+ * @brief Given a Portuguese language pack whose material is Baobá, whose á is the port's first extra letter, the byte
+ *        after it the same as the PS1's new line; when the game shows a made item's name; then it's the pack's name
+ *        with its á, as a letter's byte isn't taken for a new line, which an item's name can't have.
+ */
+SPECIFICATION(names_made_items_with_accents, "Item name should keep a language pack's made item name with an accented letter")
+{
+    s_remaster_folder = "/nowhere";
+    s_pack_words[0].text = "Baob\xC3\xA1";
+    lom_native_text_pack_use(&s_pack);
+
+    when_the_game_shows_an_items_name();
+
+    CHECK(strcmp((const char*)s_name, "Faca de Baob\x19\x01") == 0);
+}
+
+/**
  * @brief Given a language pack whose made items go material first; when the game asks which goes first; then it's the
  *        material.
  */

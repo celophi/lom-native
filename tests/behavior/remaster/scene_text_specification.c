@@ -281,7 +281,7 @@ SPECIFICATION(puts_in_a_language_packs_text, "Scene text should be a language pa
 
     when_the_game_reads_a_scene();
 
-    CHECK(memcmp(string_at(0), "Ol\x19\x00", 5) == 0);
+    CHECK(memcmp(string_at(0), "Ol\x19\x01", 5) == 0);
     CHECK(strcmp(string_at(1), "Tchau") == 0);
     CHECK(memcmp(s_loaded + word_at(s_loaded + AFTER_STRINGS * 4), "TAIL", 4) == 0);
 }
@@ -314,7 +314,7 @@ SPECIFICATION(puts_a_pack_before_the_remaster, "Scene text should be a language 
 
     when_the_game_reads_a_scene();
 
-    CHECK(memcmp(string_at(0), "\x19\x3Eh", 4) == 0);
+    CHECK(memcmp(string_at(0), "\x19\x3Fh", 4) == 0);
     CHECK(strcmp(string_at(1), "Tchau") == 0);
 }
 
@@ -331,7 +331,7 @@ SPECIFICATION(keeps_a_packs_letters_until_the_next_scene, "Scene text should kee
 
     when_the_game_reads_a_scene();
 
-    CHECK(memcmp(string_at(0), "Ol\x19\x00", 5) == 0);
+    CHECK(memcmp(string_at(0), "Ol\x19\x01", 5) == 0);
     CHECK(lom_native_text_in_use());
 }
 

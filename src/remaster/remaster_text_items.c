@@ -60,6 +60,26 @@ static uint64_t item_hash(const unsigned char* s, size_t n)
 }
 
 /**
+ * @brief Say whether PS1 text has a code that starts a new line or a choice, which an item's name can't have, stepping
+ *        over each code's arguments so a letter's index after TEXT_EXTRA isn't read as one.
+ * @param s The text.
+ * @param n Its length.
+ * @return 1 when it has.
+ */
+static int breaks_line(const unsigned char* s, int n)
+{
+    for (int i = 0; i < n; i += 1 + remaster_text_argument_bytes(s[i]))
+    {
+        if (s[i] == TEXT_NEWLINE || s[i] == TEXT_CHOICE)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/**
  * @brief Add an item's name in the language chosen, as PS1 text, unless it has
  *        a name for that item already, or the name won't fit on one line.
  * @param names The table, ITEM_NAMES long.
@@ -71,7 +91,7 @@ static void add_item_name(ItemName* names, uint64_t hash, const char* text)
     unsigned char converted[MAX_STRING_BYTES];
     const int n = text ? remaster_text_convert(text, converted, sizeof(converted)) : -1;
 
-    if (n <= 1 || memchr(converted, TEXT_NEWLINE, (size_t)n) || memchr(converted, TEXT_CHOICE, (size_t)n))
+    if (n <= 1 || breaks_line(converted, n))
     {
         return;
     }

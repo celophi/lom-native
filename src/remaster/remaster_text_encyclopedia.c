@@ -1,5 +1,6 @@
 #include "lom_native_remaster.h"
 #include "lom_native_text.h"
+#include "lom_native_text_pack.h"
 #include "remaster_text.h"
 #include "../cd/disc_files_provider.h"
 #include "lom_native_cd.h"
@@ -26,6 +27,7 @@ static const EncyclopediaPage s_encyclopedia_pages[] = {
 
 static unsigned char s_page_lines[PAGE_LINES][PAGE_LINE_BYTES];
 static int s_page_resource = -1, s_page_language = -1, s_page_hd = -1, s_page_ok;
+static unsigned s_page_generation;
 
 /**
  * @brief Measure PS1 text in the encyclopedia's font, following its runs of
@@ -903,8 +905,9 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
     }
 
     const int hd = lom_native_remaster_uses(LOM_REMASTER_SWITCH_ENCYCLOPEDIA);
+    const unsigned generation = lom_native_text_pack_generation();
 
-    if (resource != s_page_resource || language != s_page_language || hd != s_page_hd)
+    if (resource != s_page_resource || language != s_page_language || hd != s_page_hd || generation != s_page_generation)
     {
         static char s_short[MAX_STRING_BYTES * 2];
         PageRow rows[PAGE_LINES], tight_rows[PAGE_LINES];
@@ -913,6 +916,7 @@ int lom_native_text_encyclopedia(int resource, const unsigned char* const ps1[12
         s_page_resource = resource;
         s_page_language = language;
         s_page_hd = hd;
+        s_page_generation = generation;
         s_page_ok = 0;
 
         const char* text = page_text(resource, &page);
@@ -1048,7 +1052,7 @@ static int starts_with_capitals(const unsigned char* words)
 {
     int capitals = 0;
 
-    for (const unsigned char* c = words; *c != TEXT_END && *c != ' '; ++c)
+    for (const unsigned char* c = words; *c != TEXT_END && *c != ' '; c += 1 + (*c < ' ' ? remaster_text_argument_bytes(*c) : 0))
     {
         if (*c >= 'a' && *c <= 'z')
         {

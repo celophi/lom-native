@@ -1,5 +1,6 @@
 #include "../../src/remaster/remaster_text.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -27,6 +28,7 @@
 #define PS1_INDENT "\x13"
 #define PS1_OPEN_QUOTE "\x7F"
 #define PS1_CROSS "\xE1"
+#define PS1_EXTRA 25
 
 #define PS1_RUN_22 "\x16"
 #define PS1_RUN_AFTER_31(number) "\x1F" number
@@ -217,6 +219,59 @@ static void runs_of_letters_are_spelled_out_from_the_font(void)
     CHECK(remaster_text_spell_runs(font, sizeof(font), (const unsigned char*)run_95, (const unsigned char*)run_95 + sizeof(run_95), out, sizeof(out)) != 0);
 }
 
+/**
+ * @brief Write a character in UTF-8.
+ * @param c Its code point, below 0x10000.
+ * @param out Where to write it, with room for 4 bytes.
+ */
+static void utf8(uint32_t c, char* out)
+{
+    if (c < 0x80)
+    {
+        out[0] = (char)c;
+        out[1] = 0;
+    }
+    else if (c < 0x800)
+    {
+        out[0] = (char)(0xC0 | c >> 6);
+        out[1] = (char)(0x80 | (c & 0x3F));
+        out[2] = 0;
+    }
+    else
+    {
+        out[0] = (char)(0xE0 | c >> 12);
+        out[1] = (char)(0x80 | (c >> 6 & 0x3F));
+        out[2] = (char)(0x80 | (c & 0x3F));
+        out[3] = 0;
+    }
+}
+
+/**
+ * @brief Each accented letter the Remaster adds past the PS1 font is written as PS1_EXTRA and its index, and reads back
+ *        as itself. No letter has index 0, which would make the byte after PS1_EXTRA the end code and cut the text
+ *        there.
+ */
+static void accented_letters_are_never_the_end_code(void)
+{
+    int letters = 0;
+
+    CHECK(remaster_text_letter_code(0) == 0);
+
+    for (int i = 1; remaster_text_letter_code(i); ++i)
+    {
+        char letter[4];
+        const char ps1[] = {PS1_EXTRA, (char)i, 0};
+
+        utf8(remaster_text_letter_code(i), letter);
+        CHECK(remaster_text_letter_index(remaster_text_letter_code(i)) == i);
+        reads_as(ps1, sizeof(ps1), letter);
+        ++letters;
+    }
+
+    CHECK(letters > 0);
+    CHECK(remaster_text_letter_index(0xE1) > 0);
+}
+
 int main(void)
 {
     letters_and_new_lines();
@@ -229,6 +284,7 @@ int main(void)
     text_ends_with_the_finish_or_an_end_code();
     text_that_cannot_be_written_is_refused();
     runs_of_letters_are_spelled_out_from_the_font();
+    accented_letters_are_never_the_end_code();
     puts("remaster-text-markup: PS1 text reads as the Remaster's markup and turns back into the same bytes");
     return 0;
 }

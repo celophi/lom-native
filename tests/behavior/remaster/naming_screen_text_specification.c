@@ -98,7 +98,7 @@ SPECIFICATION(writes_in_the_remasters_font, "Naming screen text should be writte
 
     CHECK(s_written);
     CHECK(s_renderer_fake.quad_count == 1);
-    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){16, 9, 47, 9, 16, 21, 47, 21}, sizeof(int[8])) == 0);
+    CHECK(memcmp(s_renderer_fake.quads[0].xy, (int[8]){16, 5, 47, 5, 16, 21, 47, 21}, sizeof(int[8])) == 0);
 }
 
 /**
