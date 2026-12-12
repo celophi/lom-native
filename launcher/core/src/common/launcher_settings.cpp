@@ -94,14 +94,14 @@ LauncherSettings::LoadStatus LauncherSettings::load(const std::filesystem::path&
         for (const auto& [release, value] : set_up->as_object()) {
             const std::optional<Installation> installation = Installation::from_json(value);
 
-            if (installation && installation->release_id == release) {
+            if (installation && installation->key() == release) {
                 installations[release] = *installation;
             }
         }
     }
 
     if (active_installation) {
-        installations[active_installation->release_id] = *active_installation;
+        installations[active_installation->key()] = *active_installation;
     }
 
     if (const Json* roots = document->find(key_save_roots)) {

@@ -86,14 +86,14 @@ void LauncherWindow::use_save_root(const std::filesystem::path& root) {
     }
     }
 
-    const std::filesystem::path previous = settings_.save_root(release->id);
-    settings_.save_roots[release->id] = root;
+    const std::filesystem::path previous = settings_.save_root(active_key());
+    settings_.save_roots[active_key()] = root;
 
     if (!save_settings_or_warn()) {
         if (previous.empty()) {
-            settings_.save_roots.erase(release->id);
+            settings_.save_roots.erase(active_key());
         } else {
-            settings_.save_roots[release->id] = previous;
+            settings_.save_roots[active_key()] = previous;
         }
     }
 
@@ -105,7 +105,7 @@ void LauncherWindow::open_saves() {
     const ReleaseCatalog::Release* release = active_release();
     std::error_code code;
 
-    if (release != nullptr && !files_provider().exists(root, code) && root == paths_.default_save_root(release->id)) {
+    if (release != nullptr && !files_provider().exists(root, code) && root == paths_.default_save_root(active_key())) {
         SaveFolder::initialize(root, nullptr);
     }
 
@@ -149,8 +149,8 @@ void LauncherWindow::import_card() {
     if (result.status == SaveImporter::Result::Status::Imported) {
         ready_->set_status(QString(ui_text::card_imported).arg(result.imported).arg(AppPaths::to_text(root)));
 
-        if (settings_.save_root(release->id).empty()) {
-            settings_.save_roots[release->id] = root;
+        if (settings_.save_root(active_key()).empty()) {
+            settings_.save_roots[active_key()] = root;
             save_settings_or_warn();
         }
     } else {
@@ -165,8 +165,8 @@ std::filesystem::path LauncherWindow::save_root() const {
         return {};
     }
 
-    const std::filesystem::path chosen = settings_.save_root(release->id);
-    return chosen.empty() ? paths_.default_save_root(release->id) : chosen;
+    const std::filesystem::path chosen = settings_.save_root(active_key());
+    return chosen.empty() ? paths_.default_save_root(active_key()) : chosen;
 }
 
 }

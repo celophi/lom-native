@@ -3,11 +3,13 @@
 
 #include "disc/file_digest.h"
 #include "lom/launcher/common/atomic_file.h"
+#include "lom/launcher/common/sha256.h"
 #include "lom/launcher/disc/disc_image.h"
 #include "lom/launcher/disc/file_manifest.h"
 #include "lom/launcher/disc/iso9660_reader.h"
 #include "lom/launcher/common/json.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <istream>
 #include <ostream>
@@ -29,6 +31,8 @@ constexpr char receipt_key_created[] = "created_unix_seconds";
 constexpr char receipt_key_verification[] = "verification";
 constexpr char verification_raw_identity[] = "raw-identity";
 constexpr char verification_file_contents[] = "file-contents";
+constexpr char verification_modified[] = "modified";
+constexpr char modified_generator[] = "lom-launcher, from a modified disc";
 
 constexpr std::uint32_t installation_suffix_mask = 0xFFFFFF;
 
@@ -83,6 +87,104 @@ DiscImporter::Identification::Status open_failure(DiscImage::Status status) {
 void remove_quietly(const std::filesystem::path& path) {
     std::error_code code;
     files_provider().remove_all(path, code);
+}
+
+/**
+ * @brief Add up the lengths of every file on a disc.
+ * @param reader Disc file tree.
+ * @return Bytes.
+ */
+std::uint64_t disc_bytes(const Iso9660Reader& reader) {
+    std::uint64_t total = 0;
+
+    for (const Iso9660Reader::File& file : reader.files()) {
+        total += file.bytes;
+    }
+
+    return total;
+}
+
+/**
+ * @brief Stream one of a disc's files through SHA-256, adding its bytes to CheckingImage progress.
+ * @param image Open image.
+ * @param file The file.
+ * @param progress Progress sink and cancellation.
+ * @param done Running byte count; advanced by the file's length.
+ * @param total Total bytes being checked.
+ * @param sha256 Receives the lowercase digest on Ok.
+ * @param error Receives why on Unreadable.
+ * @return Ok, Unreadable or Cancelled.
+ */
+FileDigestStatus disc_file_sha256(DiscImage& image, const Iso9660Reader::File& file, const Progress& progress, std::uint64_t& done, std::uint64_t total,
+                                  std::string& sha256, std::string& error) {
+    Sha256 hash;
+    std::uint8_t sector[DiscImage::user_sector_bytes];
+    std::uint32_t remaining = file.bytes;
+    std::uint32_t lba = file.lba;
+
+    while (remaining > 0) {
+        if (progress.cancelled()) {
+            return FileDigestStatus::Cancelled;
+        }
+
+        DiscImage::SectorKind kind = DiscImage::SectorKind::Mode2Form1;
+
+        if (!image.read_user_data(lba, sector, &kind) || kind == DiscImage::SectorKind::Mode2Form2) {
+            error = file.path + ": " + (kind == DiscImage::SectorKind::Mode2Form2 ? "unsupported Form 2 sector" : image.error());
+            return FileDigestStatus::Unreadable;
+        }
+
+        const std::uint32_t take = remaining < DiscImage::user_sector_bytes ? remaining : DiscImage::user_sector_bytes;
+        hash.update(sector, take);
+        remaining -= take;
+        done += take;
+        lba++;
+        progress.report(Progress::Stage::CheckingImage, done, total);
+    }
+
+    sha256 = hash.hex_digest();
+    return FileDigestStatus::Ok;
+}
+
+/**
+ * @brief Find the disc's files whose contents differ from a manifest's, among those of the same path and length.
+ * @param image Open image.
+ * @param reader Its file tree.
+ * @param manifest Trusted manifest.
+ * @param progress CheckingImage progress and cancellation.
+ * @param changed Receives the paths of the files that differ.
+ * @param error Receives why on Unreadable.
+ * @return Ok, Unreadable or Cancelled.
+ */
+FileDigestStatus content_differences(DiscImage& image, const Iso9660Reader& reader, const FileManifest& manifest, const Progress& progress,
+                                     std::vector<std::string>& changed, std::string& error) {
+    std::vector<std::pair<const Iso9660Reader::File*, const FileManifest::Entry*>> compared;
+    std::uint64_t total = 0;
+    std::uint64_t done = 0;
+
+    for (const Iso9660Reader::File& file : reader.files()) {
+        const FileManifest::Entry* expected = manifest.find(file.path);
+
+        if (expected != nullptr && expected->bytes == file.bytes) {
+            compared.emplace_back(&file, expected);
+            total += file.bytes;
+        }
+    }
+
+    for (const auto& [file, expected] : compared) {
+        std::string digest;
+        const FileDigestStatus status = disc_file_sha256(image, *file, progress, done, total, digest, error);
+
+        if (status != FileDigestStatus::Ok) {
+            return status;
+        }
+
+        if (digest != expected->sha256) {
+            changed.push_back(file->path);
+        }
+    }
+
+    return FileDigestStatus::Ok;
 }
 
 /**
@@ -182,16 +284,32 @@ DiscImporter::Identification DiscImporter::identify(const std::filesystem::path&
     }
 
     result.problems = file_list_differences(reader, manifest);
+    const FileDigestStatus checked = content_differences(image, reader, manifest, progress, result.problems, result.error);
 
-    if (!result.problems.empty()) {
-        result.status = Identification::Status::UnknownIdentity;
-        result.error = "the disc's files differ from the supported edition's file list";
+    if (checked != FileDigestStatus::Ok) {
+        result.status = checked == FileDigestStatus::Cancelled ? Identification::Status::Cancelled : Identification::Status::Unreadable;
         return result;
     }
 
-    result.status = Identification::Status::Supported;
-    result.basis = Identification::Basis::FileContents;
+    if (result.problems.empty()) {
+        result.status = Identification::Status::Supported;
+        result.basis = Identification::Basis::FileContents;
+        result.release = result.recognized;
+        return result;
+    }
+
+    std::sort(result.problems.begin(), result.problems.end());
+
+    if (std::find(result.problems.begin(), result.problems.end(), result.recognized->executable) != result.problems.end() ||
+        manifest.find(result.recognized->executable) == nullptr) {
+        result.status = Identification::Status::ChangedExecutable;
+        result.error = "the disc's " + result.recognized->executable + " isn't the supported edition's";
+        return result;
+    }
+
+    result.status = Identification::Status::Modified;
     result.release = result.recognized;
+    result.error = "the disc's files differ from the supported edition's";
     return result;
 }
 
@@ -199,8 +317,9 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
                                                   const Progress& progress) const {
     InstallResult result;
     const ReleaseCatalog::Release* release = identification.release;
+    const bool modified = identification.status == Identification::Status::Modified;
 
-    if (identification.status != Identification::Status::Supported || release == nullptr || manifest.release_id != release->id ||
+    if ((identification.status != Identification::Status::Supported && !modified) || release == nullptr || manifest.release_id != release->id ||
         manifest.parent_raw_sha1 != release->raw_sha1) {
         result.status = InstallResult::Status::NoManifest;
         result.error = "no trusted file manifest is available for this edition";
@@ -213,15 +332,6 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
     if (code) {
         result.status = InstallResult::Status::DestinationUnavailable;
         result.error = "cannot create " + games_root.u8string() + ": " + code.message();
-        return result;
-    }
-
-    result.required_bytes = required_space(manifest);
-    const std::filesystem::space_info space = files_provider().space(games_root, code);
-
-    if (!code && space.available < result.required_bytes) {
-        result.status = InstallResult::Status::InsufficientSpace;
-        result.error = "not enough free space";
         return result;
     }
 
@@ -241,11 +351,23 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
         return result;
     }
 
-    result.problems = file_list_differences(reader, manifest);
+    if (!modified) {
+        result.problems = file_list_differences(reader, manifest);
 
-    if (!result.problems.empty()) {
-        result.status = InstallResult::Status::ExtractionFailed;
-        result.error = "the disc's file list does not match the trusted manifest";
+        if (!result.problems.empty()) {
+            result.status = InstallResult::Status::ExtractionFailed;
+            result.error = "the disc's file list does not match the trusted manifest";
+            return result;
+        }
+    }
+
+    const std::uint64_t total = modified ? disc_bytes(reader) : manifest.total_bytes();
+    result.required_bytes = total + space_margin_bytes;
+    const std::filesystem::space_info space = files_provider().space(games_root, code);
+
+    if (!code && space.available < result.required_bytes) {
+        result.status = InstallResult::Status::InsufficientSpace;
+        result.error = "not enough free space";
         return result;
     }
 
@@ -260,7 +382,6 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
         return result;
     }
 
-    const std::uint64_t total = manifest.total_bytes();
     std::uint64_t written = 0;
     std::uint8_t sector[DiscImage::user_sector_bytes];
 
@@ -326,27 +447,71 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
     }
 
     std::uint64_t verified = 0;
+    FileManifest files;
 
-    for (const FileManifest::Entry& entry : manifest.entries) {
-        std::string digest;
-        const FileDigestStatus status =
-            sha256_file(staging_data / std::filesystem::u8path(entry.path), progress, Progress::Stage::VerifyingFiles, verified, total, digest);
+    if (modified) {
+        files.release_id = release->id;
+        files.parent_raw_sha1 = identification.sha1;
+        files.generator = modified_generator;
 
-        if (status == FileDigestStatus::Cancelled) {
-            remove_quietly(staging);
-            result.status = InstallResult::Status::Cancelled;
-            return result;
+        for (const Iso9660Reader::File& file : reader.files()) {
+            std::string digest;
+            const FileDigestStatus status =
+                sha256_file(staging_data / std::filesystem::u8path(file.path), progress, Progress::Stage::VerifyingFiles, verified, total, digest);
+
+            if (status == FileDigestStatus::Cancelled) {
+                remove_quietly(staging);
+                result.status = InstallResult::Status::Cancelled;
+                return result;
+            }
+
+            if (status != FileDigestStatus::Ok) {
+                result.problems.push_back(file.path);
+            }
+
+            files.entries.push_back({file.path, file.bytes, digest});
         }
 
-        if (status != FileDigestStatus::Ok || digest != entry.sha256) {
-            result.problems.push_back(entry.path);
+        files.sort_entries();
+        const FileManifest::Entry* executable = files.find(release->executable);
+        const FileManifest::Entry* original = manifest.find(release->executable);
+
+        if (executable == nullptr || original == nullptr || executable->sha256 != original->sha256) {
+            result.problems.push_back(release->executable);
+        }
+    } else {
+        for (const FileManifest::Entry& entry : manifest.entries) {
+            std::string digest;
+            const FileDigestStatus status =
+                sha256_file(staging_data / std::filesystem::u8path(entry.path), progress, Progress::Stage::VerifyingFiles, verified, total, digest);
+
+            if (status == FileDigestStatus::Cancelled) {
+                remove_quietly(staging);
+                result.status = InstallResult::Status::Cancelled;
+                return result;
+            }
+
+            if (status != FileDigestStatus::Ok || digest != entry.sha256) {
+                result.problems.push_back(entry.path);
+            }
         }
     }
 
     if (!result.problems.empty()) {
         remove_quietly(staging);
         result.status = InstallResult::Status::VerificationFailed;
-        result.error = "extracted files do not match the trusted manifest";
+        result.error = modified ? "the disc's files changed while they were copied, or its executable isn't the supported edition's"
+                                : "extracted files do not match the trusted manifest";
+        return result;
+    }
+
+    const FileManifest& kept = modified ? files : manifest;
+    std::string write_error;
+
+    if (modified && !AtomicFile::write(staging / modified_files_file, files.to_json().dump(true), &write_error)) {
+        remove_quietly(staging);
+        result.status = InstallResult::Status::DestinationUnavailable;
+        result.error = write_error;
         return result;
     }
 
@@ -355,13 +520,13 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
     receipt[receipt_key_release] = release->id;
     receipt[receipt_key_source_sha1] = identification.sha1;
     receipt[receipt_key_source_layout] = identification.layout;
-    receipt[receipt_key_manifest] = manifest.aggregate_sha256();
+    receipt[receipt_key_manifest] = kept.aggregate_sha256();
     receipt[receipt_key_extractor] = extractor_version;
-    receipt[receipt_key_verification] = identification.basis == Identification::Basis::FileContents ? verification_file_contents : verification_raw_identity;
+    receipt[receipt_key_verification] = modified                                                      ? verification_modified
+                                        : identification.basis == Identification::Basis::FileContents ? verification_file_contents
+                                                                                                      : verification_raw_identity;
     receipt[receipt_key_installation] = installation_id;
     receipt[receipt_key_created] = clock_.now_unix_seconds();
-
-    std::string write_error;
 
     if (!AtomicFile::write(staging / receipt_file, receipt.dump(true), &write_error)) {
         remove_quietly(staging);
@@ -370,7 +535,8 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
         return result;
     }
 
-    const std::filesystem::path release_directory = games_root / release->id / release->raw_sha1;
+    const std::filesystem::path release_directory =
+        modified ? games_root / (release->id + Installation::modified_suffix) / identification.sha1 : games_root / release->id / release->raw_sha1;
     const std::filesystem::path final_directory = release_directory / installation_id;
     files_provider().create_directories(release_directory, code);
 
@@ -390,15 +556,46 @@ DiscImporter::InstallResult DiscImporter::install(const Identification& identifi
     result.installation.kind = Installation::Kind::Managed;
     result.installation.data_path = final_directory / data_directory;
     result.installation.release_id = release->id;
-    result.installation.manifest_sha256 = manifest.aggregate_sha256();
+    result.installation.manifest_sha256 = kept.aggregate_sha256();
     result.installation.source_sha1 = identification.sha1;
     result.installation.installation_id = installation_id;
-    result.snapshot = FileSnapshot::capture(result.installation.data_path, manifest);
+    result.installation.modified = modified;
+    result.snapshot = FileSnapshot::capture(result.installation.data_path, kept);
     return result;
 }
 
 void DiscImporter::remove_stale_staging(const std::filesystem::path& games_root) {
     remove_quietly(games_root / staging_directory);
+}
+
+bool DiscImporter::modified_files(const Installation& installation, FileManifest& manifest) {
+    return installation.modified && manifest.load(installation.data_path.parent_path() / modified_files_file, nullptr) &&
+           manifest.release_id == installation.release_id && manifest.parent_raw_sha1 == installation.source_sha1 &&
+           manifest.aggregate_sha256() == installation.manifest_sha256;
+}
+
+bool DiscImporter::remove_modified(const Installation& installation, std::string& error) {
+    const std::filesystem::path folder = installation.data_path.parent_path();
+    const std::filesystem::path disc = folder.parent_path();
+    const std::filesystem::path edition = disc.parent_path();
+    std::error_code code;
+
+    if (!installation.modified || installation.kind != Installation::Kind::Managed || installation.data_path.filename() != data_directory ||
+        disc.filename() != installation.source_sha1 || edition.filename() != installation.key() || !files_provider().exists(folder / receipt_file, code)) {
+        error = "it isn't a modified disc's copy";
+        return false;
+    }
+
+    files_provider().remove_all(folder, code);
+
+    if (code) {
+        error = code.message();
+        return false;
+    }
+
+    files_provider().remove(disc, code);
+    files_provider().remove(edition, code);
+    return true;
 }
 
 std::uint64_t DiscImporter::required_space(const FileManifest& manifest) {

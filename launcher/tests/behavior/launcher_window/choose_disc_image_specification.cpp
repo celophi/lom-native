@@ -165,7 +165,7 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should accept a BI
               "file-contents");
 }
 
-LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should keep no game files when a BIN's file contents differ from the supported edition") {
+LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should warn that it's modified, and keep no game files, when a BIN's file contents differ") {
     std::vector<std::uint8_t> raw = DiscFixture::standard_disc().raw();
     const std::vector<std::uint8_t> field = SyntheticDisc::pattern(DiscFixture::field_bin_bytes, DiscFixture::field_bin_seed);
     const auto found = std::search(raw.begin(), raw.end(), field.begin(), field.begin() + 64);
@@ -177,8 +177,8 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should keep no gam
 
     press("browseImageButton");
 
-    EXPECT_EQ(heading(), "The game files could not be prepared");
-    EXPECT_THAT(text_of("problemDetails"), ContainsText("Files that did not match (1):\n  BIN/FIELD.BIN"));
+    EXPECT_EQ(heading(), "This disc has been modified");
+    EXPECT_THAT(text_of("problemDetails"), ContainsText("Files that differ from the supported edition (1):\n  BIN/FIELD.BIN"));
     EXPECT_EQ(files_under(data_directory / "games"), 0u);
 }
 
@@ -301,7 +301,8 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should accept an I
     EXPECT_EQ(heading(), "Ready to play");
 }
 
-LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should name the extra file when an ISO contains a file the supported edition doesn't have") {
+LOM_SPEC(ChooseDiscImageSpecification,
+         "Choosing a disc image should warn that it's modified, naming the extra file, when an ISO has a file the edition doesn't") {
     SyntheticDisc modded = DiscFixture::standard_disc();
     modded.add("BIN/MOD.BIN", {1, 2, 3});
     disc_image_choice = shown(an_iso("Modded.iso", modded));
@@ -309,7 +310,7 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should name the ex
 
     press("browseImageButton");
 
-    EXPECT_EQ(heading(), "Unsupported game version");
+    EXPECT_EQ(heading(), "This disc has been modified");
     EXPECT_THAT(text_of("problemDetails"), ContainsText("Files that differ from the supported edition (1):\n  BIN/MOD.BIN"));
 }
 
@@ -354,7 +355,7 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should explain tha
     EXPECT_EQ(heading(), "This is not a usable disc image");
 }
 
-LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should keep no game files when an ISO's file contents differ from the supported edition") {
+LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should warn that it's modified, and keep no game files, when an ISO's file contents differ") {
     std::vector<std::uint8_t> cooked = DiscFixture::standard_disc().cooked();
     const std::vector<std::uint8_t> field = SyntheticDisc::pattern(DiscFixture::field_bin_bytes, DiscFixture::field_bin_seed);
     const auto found = std::search(cooked.begin(), cooked.end(), field.begin(), field.begin() + 64);
@@ -366,8 +367,8 @@ LOM_SPEC(ChooseDiscImageSpecification, "Choosing a disc image should keep no gam
 
     press("browseImageButton");
 
-    EXPECT_EQ(heading(), "The game files could not be prepared");
-    EXPECT_THAT(text_of("problemDetails"), ContainsText("Files that did not match (1):\n  BIN/FIELD.BIN"));
+    EXPECT_EQ(heading(), "This disc has been modified");
+    EXPECT_THAT(text_of("problemDetails"), ContainsText("Files that differ from the supported edition (1):\n  BIN/FIELD.BIN"));
     EXPECT_EQ(files_under(data_directory / "games"), 0u);
 }
 

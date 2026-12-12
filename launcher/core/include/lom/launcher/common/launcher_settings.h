@@ -19,7 +19,7 @@ class LauncherSettings {
 
     /**
      * @brief Load settings, keeping defaults for absent fields. The active
-     *        installation is also kept in installations, under its release,
+     *        installation is also kept in installations, under its key,
      *        with any other edition set up.
      * @param path Settings file.
      * @param error Receives a description when Corrupt; may be null.
@@ -43,8 +43,8 @@ class LauncherSettings {
     static std::string read_language(const std::filesystem::path& path);
 
     /**
-     * @brief Read the remembered save folder of a release.
-     * @param release_id Release identifier.
+     * @brief Read the remembered save folder of a game disc.
+     * @param release_id Its Installation::key(): its release, or a modified disc's.
      * @return The folder, or empty when none was chosen.
      */
     std::filesystem::path save_root(const std::string& release_id) const;

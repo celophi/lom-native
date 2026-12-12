@@ -12,9 +12,14 @@ constexpr char key_release[] = "release";
 constexpr char key_manifest_sha256[] = "manifest_sha256";
 constexpr char key_source_sha1[] = "source_sha1";
 constexpr char key_installation_id[] = "installation_id";
+constexpr char key_modified[] = "modified";
 constexpr char kind_managed[] = "managed";
 constexpr char kind_external[] = "external";
 
+}
+
+std::string Installation::key() const {
+    return modified ? release_id + modified_suffix : release_id;
 }
 
 Json Installation::to_json() const {
@@ -25,6 +30,11 @@ Json Installation::to_json() const {
     value[key_manifest_sha256] = manifest_sha256;
     value[key_source_sha1] = source_sha1;
     value[key_installation_id] = installation_id;
+
+    if (modified) {
+        value[key_modified] = true;
+    }
+
     return value;
 }
 
@@ -60,6 +70,10 @@ std::optional<Installation> Installation::from_json(const Json& value) {
 
     if (const Json* id = value.find(key_installation_id)) {
         installation.installation_id = id->as_string();
+    }
+
+    if (const Json* modified = value.find(key_modified)) {
+        installation.modified = modified->as_bool(false);
     }
 
     return installation;

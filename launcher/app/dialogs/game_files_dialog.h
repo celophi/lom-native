@@ -8,6 +8,7 @@
 
 class QButtonGroup;
 class QCheckBox;
+class QFrame;
 class QLabel;
 
 namespace lom::launcher {
@@ -16,6 +17,7 @@ struct GameFilesEdition {
     QString id;
     QString name;
     QString files;
+    bool modified = false;
 };
 
 class GameFilesDialog : public QDialog {
@@ -42,6 +44,13 @@ class GameFilesDialog : public QDialog {
     static QString set_up_name(const QString& id);
 
     /**
+     * @brief The object name of a modified disc's Remove button.
+     * @param id The modified disc's Installation::key().
+     * @return The name.
+     */
+    static QString remove_name(const QString& id);
+
+    /**
      * @brief The object name of the label saying where an edition's files are,
      *        or that it isn't set up.
      * @param id The edition's release id.
@@ -51,10 +60,13 @@ class GameFilesDialog : public QDialog {
 
     /**
      * @brief Build the dialog: the game discs, at least one of which has to be
-     *        set up, with the one Play starts picked; where disc images are
-     *        copied; and the Remaster, which is optional.
+     *        set up, with the one Play starts picked; any modified discs set
+     *        up, apart from them, which can't be set up again from here but
+     *        can be removed; where
+     *        disc images are copied; and the Remaster, which is optional.
      * @param editions Every edition the launcher can play, in order, each with
-     *        where its files are, or empty when it isn't set up.
+     *        where its files are, or empty when it isn't set up, and then the
+     *        modified discs set up.
      * @param active The release id of the one Play starts, or empty for none.
      * @param games_root The folder a disc image's files are copied to.
      * @param playing Whether the game is running, which stops changing the
@@ -98,6 +110,12 @@ class GameFilesDialog : public QDialog {
     void show_game_files(const QString& release_id);
 
     /**
+     * @brief The user wants to remove a modified disc.
+     * @param id Its Installation::key().
+     */
+    void remove_modified(const QString& id);
+
+    /**
      * @brief The user wants to verify the files of the edition Play starts.
      */
     void verify_game_files();
@@ -132,6 +150,15 @@ class GameFilesDialog : public QDialog {
     void showEvent(QShowEvent* event) override;
 
   private:
+    /**
+     * @brief Make the box of game discs to pick from: the editions, or the modified discs set up.
+     * @param editions Every edition and modified disc.
+     * @param modified Whether this box is the modified discs'.
+     * @param playing Whether the game is running, which stops changing them.
+     * @return The box.
+     */
+    QFrame* editions_box(const std::vector<GameFilesEdition>& editions, bool modified, bool playing);
+
     QLabel* games_root_ = nullptr;
     QCheckBox* use_remaster_ = nullptr;
     QLabel* remaster_where_ = nullptr;
