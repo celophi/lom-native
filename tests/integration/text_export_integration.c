@@ -423,7 +423,7 @@ static char* with_accents(const char* text)
 }
 
 /**
- * @brief Check a line drawn from the accented pack is the English one with "á" for each "a".
+ * @brief Check a line drawn from the accented pack is the English one with "á" for each "a", and an "a" nowhere.
  * @param english The line drawn from the exported pack.
  * @param accented The one drawn from the accented pack.
  * @param letter The byte after TEXT_EXTRA that stands for "á".
@@ -433,8 +433,13 @@ static int same_line_but_accents(const unsigned char* english, const unsigned ch
 {
     for (;;)
     {
-        if (accented[0] == TEXT_EXTRA && accented[1] && accented[1] == letter && *english == 'a')
+        if (*english == 'a')
         {
+            if (accented[0] != TEXT_EXTRA || !accented[1] || accented[1] != letter)
+            {
+                return 0;
+            }
+
             accented += 2;
             ++english;
             continue;
@@ -456,8 +461,9 @@ static int same_line_but_accents(const unsigned char* english, const unsigned ch
 }
 
 /**
- * @brief Check the encyclopedia lays out a page with accented letters by their width: with each "a" of the exported
- *        pages turned into "á", which is drawn as wide, each page comes out in the same lines as the English.
+ * @brief Check the encyclopedia lays out a page with accented letters by their width, and lays it out again when the
+ *        pack changes: each exported page is laid out with the exported pack, and then at once with a copy whose "a"s
+ *        are all "á", which is drawn as wide, and it comes out in the same lines as the English with each "a" an "á".
  * @param pack The exported pack.
  * @return How many pages were checked, or -1 when the accented pack can't be made.
  */
@@ -472,10 +478,8 @@ static int accented_pages_lay_out_the_same(const LomTextPack* pack)
     LomTextPackTable* tables = malloc(pack->table_count * sizeof(*tables));
     LomTextPackString* strings = NULL;
     LomTextPackTable* pages_table = NULL;
-    unsigned char (*english)[PAGE_LINES][LINE_BYTES] = calloc(PAGE_COUNT, sizeof(*english));
-    char* drawn = calloc(PAGE_COUNT, 1);
     const int letter = remaster_text_letter_index(0xE1);
-    int pages = 0, failed = !tables || !english || !drawn || letter < 0;
+    int pages = 0, failed = !tables || letter < 0;
 
     for (size_t t = 0; !failed && t < pack->table_count; ++t)
     {
@@ -501,60 +505,61 @@ static int accented_pages_lay_out_the_same(const LomTextPack* pack)
         pages_table->strings = strings;
     }
 
-    for (int pass = 0; !failed && pass < 2; ++pass)
+    for (size_t i = 0; !failed && i < PAGE_COUNT; ++i)
     {
-        lom_native_text_pack_use(pass == 0 ? pack : &accented);
+        const int resource = PAGE_RESOURCES + s_pages[i].page;
+        const char* path = lom_native_cd_resource_name(resource);
+        const unsigned char* ps1[PAGE_LINES];
+        const unsigned char* lines[PAGE_LINES];
+        unsigned char english[PAGE_LINES][LINE_BYTES];
+        size_t size = 0;
+        unsigned char* data = page_exported(i) && path ? lom_native_mod_disc_read(path, &size) : NULL;
+        const uint32_t section = data && size > 8 ? word_at(data + 8) : 0;
 
-        for (size_t i = 0; i < PAGE_COUNT; ++i)
+        if (!data || section + PAGE_LINES * 2 > size)
         {
-            const int resource = PAGE_RESOURCES + s_pages[i].page;
-            const char* path = lom_native_cd_resource_name(resource);
-            const unsigned char* ps1[PAGE_LINES];
-            const unsigned char* lines[PAGE_LINES];
-            size_t size = 0;
-            unsigned char* data = (pass == 0 || drawn[i]) && page_exported(i) && path ? lom_native_mod_disc_read(path, &size) : NULL;
-            const uint32_t section = data && size > 8 ? word_at(data + 8) : 0;
-
-            if (!data || section + PAGE_LINES * 2 > size)
-            {
-                free(data);
-                continue;
-            }
-
-            for (int line = 0; line < PAGE_LINES; ++line)
-            {
-                ps1[line] = data + section + (data[section + line * 2] | data[section + line * 2 + 1] << 8);
-            }
-
-            const int ok = lom_native_text_encyclopedia(resource, ps1, lines);
-
-            for (int line = 0; pass == 0 && ok && line < PAGE_LINES; ++line)
-            {
-                snprintf((char*)english[i][line], LINE_BYTES, "%s", (const char*)lines[line]);
-            }
-
-            drawn[i] = pass == 0 ? (char)ok : drawn[i];
-            int same = ok;
-
-            for (int line = 0; pass == 1 && same && line < PAGE_LINES; ++line)
-            {
-                same = same_line_but_accents(english[i][line], lines[line], letter);
-            }
-
-            if (pass == 1)
-            {
-                ++s_checked;
-                ++pages;
-            }
-
-            if (pass == 1 && !same && s_failures++ < SHOWN_FAILURES)
-            {
-                fprintf(stderr, "encyclopedia page %d isn't laid out like the English with its a's as á\n", s_pages[i].page);
-            }
-
             free(data);
+            continue;
         }
+
+        for (int line = 0; line < PAGE_LINES; ++line)
+        {
+            ps1[line] = data + section + (data[section + line * 2] | data[section + line * 2 + 1] << 8);
+        }
+
+        lom_native_text_pack_use(pack);
+
+        if (!lom_native_text_encyclopedia(resource, ps1, lines))
+        {
+            free(data);
+            continue;
+        }
+
+        for (int line = 0; line < PAGE_LINES; ++line)
+        {
+            snprintf((char*)english[line], LINE_BYTES, "%s", (const char*)lines[line]);
+        }
+
+        lom_native_text_pack_use(&accented);
+        int same = lom_native_text_encyclopedia(resource, ps1, lines);
+
+        for (int line = 0; same && line < PAGE_LINES; ++line)
+        {
+            same = same_line_but_accents(english[line], lines[line], letter);
+        }
+
+        ++s_checked;
+        ++pages;
+
+        if (!same && s_failures++ < SHOWN_FAILURES)
+        {
+            fprintf(stderr, "encyclopedia page %d isn't laid out again like the English with its a's as á\n", s_pages[i].page);
+        }
+
+        free(data);
     }
+
+    lom_native_text_pack_use(pack);
 
     for (size_t i = 0; strings && i < pages_table->count; ++i)
     {
@@ -563,8 +568,6 @@ static int accented_pages_lay_out_the_same(const LomTextPack* pack)
 
     free(strings);
     free(tables);
-    free(english);
-    free(drawn);
     return failed ? -1 : pages;
 }
 
@@ -619,7 +622,8 @@ static int templates_come_back(void)
 /**
  * @brief Export the North American disc's text into a language pack and put it in use, and check the game's text is
  *        then the disc's own: every scene's strings, every table of words, every encyclopedia page, and every ready-made
- *        and made item's name; and that the pages are laid out the same with each "a" written as "á".
+ *        and made item's name; and that each page is laid out again, the same, when the pack changes to one with each
+ *        "a" written as "á".
  * @param argc 2.
  * @param argv The disc.
  * @return 0, 1 when some text didn't come back, or 2 when the test couldn't run.
