@@ -37,15 +37,17 @@ struct UseModifiedDiscSpecification : LauncherSpec {
     }
 
     /**
-     * @brief Find the one folder a modified disc was set up in.
+     * @brief Find the one folder a modified disc was set up in, spelled the way the launcher spells it.
      * @return Its installation folder, holding data and the receipt, or empty when there isn't exactly one.
      */
     std::filesystem::path the_modified_installation() const {
+        const std::filesystem::path games = data_directory / "games" / "us-modified";
         std::vector<std::filesystem::path> found;
 
-        for (const FileEntry& entry : disk::list(data_directory / "games" / "us-modified", true)) {
+        for (const FileEntry& entry : disk::list(games, true)) {
             if (entry.path.filename() == DiscImporter::receipt_file) {
-                found.push_back(entry.path.parent_path());
+                const std::filesystem::path folder = entry.path.parent_path();
+                found.push_back(games / folder.parent_path().filename() / folder.filename());
             }
         }
 
