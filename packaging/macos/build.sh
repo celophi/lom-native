@@ -95,6 +95,7 @@ done
 
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
+sh "$src/packaging/macos/check-app.sh" "$app"
 
 ln -s /Applications "$work/dmg/Applications"
 cp "$src/packaging/macos/read-me.txt" "$work/dmg/Read me first.txt"

@@ -63,7 +63,9 @@ if(APPLE)
         set(lom_minimum_macos "<key>LSMinimumSystemVersion</key>\n    <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>")
     endif()
     configure_file(Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
-    set_target_properties(lom-launcher PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
+    set_target_properties(lom-launcher PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist"
+        INSTALL_RPATH "@executable_path/../Frameworks")
 endif()
 
 if(NOT CMAKE_SOURCE_DIR STREQUAL lom_launcher_SOURCE_DIR)
