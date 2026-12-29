@@ -1,0 +1,84 @@
+{
+ "route": "widescreen-golem-toys",
+ "description": "The golem breaking the toys at Lake Kilma (scene 626) should play through to its battle when the room is drawn wide",
+ "plan": "# widescreen-golem-toys: The golem breaking the toys at Lake Kilma (scene 626) should play through to its battle when the room is drawn wide\nlimit 20000\nenter 33394 1 16718847 0\ncheckpoint entered\nwait 60\nevent 1 32774\nwatch 1500\ncheckpoint broken\n",
+ "format": 3,
+ "checkpoints": [
+  "entered frame 229 scene 626 save 224c3352947cc428 state 15ae4dddf3c3a824 ram 0000000000000000",
+  "broken frame 486 scene 626 save bf178d7c26518240 state 7c012ea9f3a249ca ram 0000000000000000"
+ ],
+ "changes": [
+  {
+   "checkpoint": "entered",
+   "changes": [
+    "frame 229, scene 626 (LAK_BS12)",
+    "sound bank id 3 to 65535",
+    "scene id 19 to 33394",
+    "object id 0 to 1",
+    "music id 9 to 27",
+    "story word 24: 00000000 to f2f20000 (set 0x311, 0x314, 0x315, 0x316, 0x317, 0x319, 0x31c, 0x31d, 0x31e, 0x31f)",
+    "story word 32: 00000000 to 00010000 (set 0x410)",
+    "story word 33: 00000000 to 08000000 (set 0x43b)",
+    "story word 43: 00000000 to 00006400 (set 0x56a, 0x56d, 0x56e)",
+    "actor 0 (the hero): at (582, 52), facing 160, animation 3,0, presence 0, control 2, command 129",
+    "actor 3 (layout record 0): at (210, 150), facing 0, animation 128,0, presence 0, control 2, command 0",
+    "actor 4 (layout record 1): at (260, 180), facing 128, animation 23,0, presence 0, control 2, command 141",
+    "actor 5 (layout record 2): at (270, 120), facing 128, animation 25,0, presence 0, control 2, command 141",
+    "actor 6 (layout record 3): at (334, 85), facing 128, animation 26,0, presence 0, control 2, command 141",
+    "actor 7 (layout record 4): at (410, 110), facing 128, animation 24,0, presence 0, control 2, command 141"
+   ]
+  },
+  {
+   "checkpoint": "broken",
+   "changes": [
+    "frame 486, scene 626 (LAK_BS12)",
+    "story word 24: f2f20000 to 65650000 (set 0x310, 0x312, 0x318, 0x31a; cleared 0x311, 0x314, 0x317, 0x319, 0x31c, 0x31f)",
+    "1 other saved-game byte changed, the first at offset 12507",
+    "scene word 21: 00014000 to 00009c00",
+    "scene word 47: 000000e4 to 000001e5",
+    "scene word 50: 00000000 to 5018ff7f",
+    "scene word 58: 00000000 to 4010ff7f",
+    "scene word 59: 00000000 to 000000ff",
+    "scene word 60: 00000000 to 08000000",
+    "scene word 66: 366a0000 to 3f6a0000",
+    "scene word 67: 4030fffe to 4030ff7f",
+    "actor 0 (the hero): control 2 to 0; command 129 to 0",
+    "actor 3 (layout record 0): animation 128,0 to 145,4; command 0 to 141",
+    "actor 4 (layout record 1): moved (260, 180) to (-1024, 0); command 141 to 0",
+    "actor 5 (layout record 2): moved (270, 120) to (-1024, 0); command 141 to 0",
+    "actor 6 (layout record 3): moved (334, 85) to (-1024, 0); command 141 to 0",
+    "actor 7 (layout record 4): moved (410, 110) to (-1024, 0); command 141 to 0"
+   ]
+  }
+ ],
+ "notes": [
+  "game state 8 at vblank 0",
+  "game state 2 at vblank 40",
+  "game state 7 at vblank 121",
+  "started layout record 1's script 0x8006",
+  "watched until the player got control, 178 frames"
+ ],
+ "end": "steps 6 of 6 failed 0 cover_dropped 0",
+ "coverage": {
+  "instruction": 164,
+  "instruction_end": 81,
+  "song": 3,
+  "scene": 2
+ },
+ "pictures": "a591f364 3414da49 78856917 7c7d8166 fdfd9e8d 3a4e0eae 090ac8d6 e9e7a527 d07b9f90 1846bc44 61be4ff7 8a54fad0 98b8e3e7 76f0fd85 b05c41d0 5364481a ac7f4786 18fcbaec ee6576bf f5d6b05c 98b8e3e7 76f0fd85 947fe94b 9b05699f c0b6b185 a2fc11d1 ee6576bf f5d6b05c 98b8e3e7 76f0fd85 b05c41d0 5364481a ac7f4786 18fcbaec 46c09194 b6aa0ad4 1ae6aad2 607f9703 6d1b0b66 11e11577 201a4f88 15c0e29a 46c09194 b6aa0ad4 1ae6aad2 607f9703 f84a6af0 f2b1ec54 8df3620f 92d00e6d 0c1f49ba 6f44b3f4 bc0290b0 df5e3e87 ca20fcfa c53bce2b ff0715a6 3f794547 e28e3ca4 05752cb7 c36efea3 491f61a4 dff8f394 6961a783 332bbd80 44910031 75ff9130 1d0ea656 22743d69 8ed1629a 97686196 9eea908a de4637ea 9f8b79a9 75ff9130 1d0ea656 22743d69 8ed1629a 3f2ab9db 254960c6 332bbd80 44910031 75ff9130 1d0ea656 22743d69 8ed1629a 97686196 9eea908a de4637ea 9f8b79a9 75ff9130 1d0ea656 22743d69 8ed1629a dff8f394 6961a783 105c163e 212258e6 e28e3ca4 05752cb7 c36efea3 491f61a4 ca20fcfa c53bce2b ff0715a6 3f794547 e28e3ca4 05752cb7 c36efea3 6b738406 f6954a03 f7911d99 304ae78e 73ae3e76 e6f09114 8c3adc16 110b76b9 6b738406 af9f22dc a682fd8c adf73567 550d4332 2ecb7bb7 17f7f356 7cb7ec0f 484580a1 62232129 cc8df9f6 eff935e8 65af86ba 65255c8d a1a92cd1 52b66a66 84916772 7d7d8e0a 4c484312 3eb6a3b5 57aec40d 874c5ddf a5b1bf72 52b66a66 84916772 01347d53 03170cd5 d30b07a4 0afae476 874c5ddf 22016543 5caf5abe f831abf0 7d7d8e0a 4c484312 3eb6a3b5 57aec40d 874c5ddf a5b1bf72 52b66a66 84916772 01347d53 03170cd5 d30b07a4 0afae476 874c5ddf a5b1bf72 52b66a66 84916772 7d7d8e0a 4c484312 3eb6a3b5 57aec40d 874c5ddf a5b1bf72 1435504f c5a8585f e97894f4 be30a339 33b21dd5 1092726d 5b39ced1 cdffc792 1435504f c5a8585f ac33cf23 3e7bc757 8d7f9fbf 71d7c561 5b39ced1 cdffc792 1435504f c5a8585f e97894f4 be30a339 33b21dd5 1092726d 5b39ced1 cdffc792 1435504f c5a8585f ac33cf23 3e7bc757 8d7f9fbf 71d7c561 5b39ced1 cdffc792 1435504f c5a8585f e97894f4 be30a339 33b21dd5 840c0f71 ce6ff8bb 7fffd764 220e674f 39c89f1a d8988c1a 48b7a0d0 eb3b3ebb de16c02a c4564b16 e4f88186 6fabb54e ec2b511a 25f596f4 f03e307e 3242a2c3 b4e34bdc ec0e3a4e 14650fb0 185c63d9 eac44964 20dcb061 554d439e fbc78b32 eddae810 54e5c34f d1db71fb 99d88050 9563d845 9e7120a3 d3822529 91f31a61 4e986dde 91f31a61 4e986dde 0949dabe 61820c4c 0949dabe 61820c4c 5329d743 0b9ba2bd a34ee5d8 0b9ba2bd d3d2568c a3b091cb d3d2568c c10e2479 13dab43f b5021cf8 13dab43f b5021cf8 1307c20d 619172a9 1307c20d 619172a9 046f711f a3dbaf9f 1fdd2833 a3dbaf9f 6963bc0f 1fe451a4 6963bc0f ab902a09 f1f988cd 42fe692d f1f988cd 42fe692d 02079755 4d6f3f29 02079755 4d6f3f29 f658d0be 4568e276 28a94f19 4568e276 841575b4 8601e3dc 841575b4 64f038c6 c6956fbb ad1dddb8 c6956fbb ad1dddb8 94f98141 eb03c5ae 94f98141 eb03c5ae 20977fbb 9c10ebd2 b3113a71 9c10ebd2 d4cf9063 8da7dd71 d4cf9063 c3a4bd28 871eaa0e 62dfda47 871eaa0e 6f28c402 13f7ba6d e6b27b84 1b9f56c9 fe91b2cd af1ff56e 190e181c af7c6bc9 3d5c4935 4d707417 2e53dd14 9f0568ed 7fe4341c ca40a8bf 52d1610d ee482670 d118895b 6fe46124 a50e193a a4feecee a50e193a a71b5022 8f5f0b50 492e6c5a 8f5f0b50 5549164e 5425622b 5549164e 2e3d9567 da1f8e0c bb218cf2 da1f8e0c 6d6fbb1b 0d117280 a39ac5f9 5dfeea35 d247b9db e9429e5e d9cfafc3 f57ebaaf 02ab19e9 9f43091a c1bafb06 fc917c9d fd1417e4 4b6a0a3b 564c73cf ec400878 4baab992 1610dbab 56ffe112 9eb79405 56ffe112 8ecd8de3 0deef21d f8013bea 0deef21d 541653e4 29aae619 541653e4 68f2ed61 8c5a90b3 436cc6c6 8c5a90b3 436cc6c6 d6967616 86b7964d d6967616 86b7964d aa27089c 7c91d2af 0d22b80e 7c91d2af 574301cb 18dbb47f 574301cb 37a83ebf 1d517443 01bd079a 1d517443 01bd079a 6fd66ad7 5f697ddd 6fd66ad7 5f697ddd b19c3c93 0ad3f757 af2ff3bd 0ad3f757 c28c4eb7 3bdc2376 c28c4eb7 e21f4b82 2a094a83 1421e5a5 ba5441c0 38781d14 cd0b0600 62a0df94 06898e97 8cb48f8a 91b73c16 20f4d7c2 8d7344f2 20f4d7c2 ca240e68 c4b80a38 82048c43 37f577e5 6e934fd1 b5dce18a ce72c084 e0c50734 77b744f8 bf13c927 8ab526b5 65a29c7b a686559d 6fa5f027 fe41e0dc 233e0584 5623484c 49c3c86f a904fd6b dbdf9a2a a83d7aa9 adf3b581 14b24e4f cc6911c4 d9475cfa e22b6169 e8a62927 82689b9d c0902f30 062b48f5 bcb71ff9 f934a674 ee9b52a2 51dd4ba0 6470d2b1 3efb8743 233814af f255d0d7 0b772a99 b17684b3 649cfd17 8118322a 383f7c10 aca81694 e9a5a1be ec529c34 a3ae4026 68ca5ede 5ef83470 108c5fca fb019b30 4231dd56 a3ec7073 57cecfd6 6ca5159d ea608599 c575300f db2a5b17 fbda2b9c 4686d239 86d0e3d9 46ce26b1 f77e2f92 44a7ab8a b05897be 57053297 b8e9f9a5 e0a4f941 dd365b39 4179fbe3 027829d1 086826c8 c80c2e2d 278841ea 66498336",
+ "stretches": [
+  {
+   "frames": 230,
+   "sha256": "c7ae287c3b230977da44496a2df4f163"
+  },
+  {
+   "frames": 257,
+   "sha256": "454a8d09221edfa12c3202209cdd72f6"
+  },
+  {
+   "frames": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb924"
+  }
+ ],
+ "screens": "fd60c724 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 d8527b67 c3079b42 57389dbb fcf60afe b8db81f6 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 559959f0 78099252 460283c3 c5b425c3 10be79c9 8cd5aa0f 3c47c5cb 42f208bd 5af7092c 466fc319 9b823fdc 2b8595c4 1ca2efae 280614e0 c9215e77 d6858821 12feb775 16eeb098 42385358 c2ff4cf2 f5b87dab c96d7a52 9b463026 f67d1cf0 97a836ab b8db81f6 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 3c7edf6a 2c2b5765 4e329365 d32dd60b c6eb1e1e bec5a351 160b871a 6cf5c786 90effc7f 512dce16 2770ff26 dfa92eac f285fa1f 7a823512 dc508b9f 7a1588ff 9627f8a8 e755d074 01b076ea 34709140 e5e403c0 9af6733c 5811f3a8 9554c9b3 2cd4885b 5e9c7386 97090d29 365a7dd5 6a0b5a6c d8280907 6ba4221e 31b6bedf 4855a0ee 3b373aac d3dc7941 eb613079 a6728bc3 40be92d6 66d39dc9 f947b4dc 6a8a1f9b b8b03eb6 2353d439 44b2e717 80a454d8 3e026ff5 e38bb319 02bcafab 643c5d48 b04b5971 817b37eb 627d8334 8913b40b 3c573721 efa42488 219d3a62 29aa1977 8d77f7eb a742b682 04fb6258 53d43e6e 93c83888 4cfaea6d 4dff21ca 5728b4b5 1bbb4d58 98ba512e 11927340 f4ad6f96 c6d9ed0b e229cbd0 b8db81f6 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 18df0297 3b4f7442 ddeed72a"
+}

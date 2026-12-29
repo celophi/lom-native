@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "description": "At home, with Professor Bomb's golem gone to Lake Kilma",
+  "scene": {"scene": 19, "object": 0, "music": 9, "sound_bank": 3, "secondary_music": 255, "track": 0},
+  "variables": {"0x120c": 6}
+}
