@@ -1048,6 +1048,28 @@
   "end saves 52 3050d152d9c9e5a2",
   "end graphics 24453 06345bb8d314b548"
  ],
+ "mods-rewards-feed": [
+  "checkpoint entered files 21 8471d30a17dc7acb",
+  "checkpoint entered sound 36 9ef6011b038208c4",
+  "checkpoint entered input 844 c60d823903ba0323",
+  "checkpoint entered saves 52 3050d152d9c9e5a2",
+  "checkpoint entered graphics 6047 a4d729367bce9a85",
+  "checkpoint fought files 23 aa7bb57c6f48e155",
+  "checkpoint fought sound 83 4c7c514bdb8d9754",
+  "checkpoint fought input 2134 5dd61d67e15cbb35",
+  "checkpoint fought saves 52 3050d152d9c9e5a2",
+  "checkpoint fought graphics 24544 a8157a11534ef59a",
+  "checkpoint faded files 23 aa7bb57c6f48e155",
+  "checkpoint faded sound 83 4c7c514bdb8d9754",
+  "checkpoint faded input 2438 c2d55d9ee6a35c35",
+  "checkpoint faded saves 52 3050d152d9c9e5a2",
+  "checkpoint faded graphics 28192 5bbec3fff3c92546",
+  "end files 23 aa7bb57c6f48e155",
+  "end sound 83 4c7c514bdb8d9754",
+  "end input 2438 c2d55d9ee6a35c35",
+  "end saves 52 3050d152d9c9e5a2",
+  "end graphics 28216 390dfd1d7bcba71d"
+ ],
  "mods-skip-battles": [
   "checkpoint entered files 21 8471d30a17dc7acb",
   "checkpoint entered sound 36 9ef6011b038208c4",
@@ -1451,6 +1473,23 @@
   "end input 848 7aef0077e8acf5e3",
   "end saves 52 3050d152d9c9e5a2",
   "end graphics 7217 5a487c26ed518a74"
+ ],
+ "widescreen-golem-toys": [
+  "checkpoint entered files 22 2834c07ae831f24f",
+  "checkpoint entered sound 37 a43ee39dc9063300",
+  "checkpoint entered input 782 782e29ae60f7abb5",
+  "checkpoint entered saves 52 3050d152d9c9e5a2",
+  "checkpoint entered graphics 5799 951106f9cb8cb1f8",
+  "checkpoint broken files 23 dce2f39780d509dc",
+  "checkpoint broken sound 41 67e4efe88cf3dc40",
+  "checkpoint broken input 1296 682783d310fda9e3",
+  "checkpoint broken saves 52 3050d152d9c9e5a2",
+  "checkpoint broken graphics 39374 56545e9fbd48622d",
+  "end files 23 dce2f39780d509dc",
+  "end sound 41 67e4efe88cf3dc40",
+  "end input 1296 682783d310fda9e3",
+  "end saves 52 3050d152d9c9e5a2",
+  "end graphics 39519 56badd92f6411aa1"
  ],
  "widescreen-home-rooms": [
   "checkpoint bedroom files 14 ec37be88114f67b8",

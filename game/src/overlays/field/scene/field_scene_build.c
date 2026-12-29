@@ -73,12 +73,12 @@ void* field_draw_sprite_number();
 #define FIELD_SPRT_WORDS 3
 #define FIELD_POLY_FT4_WORDS 9
 
-#define FIELD_SPRITE_CELL_BYTES 24
-#define FIELD_SINGLE_CELL_BYTES 28
-#define FIELD_QUAD_CELL_BYTES 40
-#define FIELD_OTHER_CELL_BYTES 52
-#define FIELD_WORK_BUFFER_RESERVE 0xA000
-#define FIELD_WORK_BUFFER_MIN 0x12000
+#define FIELD_SPRITE_CELL_BYTES (sizeof(DR_TPAGE) + sizeof(SPRT_16))
+#define FIELD_SINGLE_CELL_BYTES (sizeof(DR_TPAGE) + sizeof(SPRT))
+#define FIELD_QUAD_CELL_BYTES sizeof(POLY_FT4)
+#define FIELD_OTHER_CELL_BYTES sizeof(POLY_GT4)
+#define FIELD_WORK_BUFFER_RESERVE MEMORY_MAP_SPACING(0xA000)
+#define FIELD_WORK_BUFFER_MIN MEMORY_MAP_SPACING(0x12000)
 
 typedef union
 {
@@ -1829,6 +1829,8 @@ static void field_build_quad_tile_record(FieldTileDesc* desc, FieldTileRec* reco
  * Adds up the primitive bytes each part emits per frame (times the number of
  * copies a wrapping object draws), adds a fixed reserve, clamps to a minimum,
  * and allocates two such halves at the allocator top.
+ * @note Native packets are larger because due to using full pointers. 
+ *       The cost is based on packet size, with reserve and minimum scaling with the load buffer. 
  */
 void field_size_work_buffer(void)
 {

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "widescreen-golem-toys",
+  "description": "The golem breaking the toys at Lake Kilma (scene 626) should play through to its battle when the room is drawn wide",
+  "start": {"save": "saves/golem-toys.json"},
+  "wide_scenes": [626],
+  "steps": [
+    {"enter": {"scene": 626, "from": 317, "spawn": 0}, "note": "in from the lake's first room"},
+    {"checkpoint": "entered"},
+    {"wait": 60},
+    {"event": {"record": 1, "slot": 0}, "note": "the golem's event, started without chasing it down: four explosions at once, the most packets a frame here needs"},
+    {"watch": 1500},
+    {"checkpoint": "broken"}
+  ]
+}
