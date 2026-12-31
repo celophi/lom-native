@@ -187,8 +187,12 @@ void lom_room_movie_close(void)
         s_movie.pipe = NULL;
     }
 
-    SDL_DestroySemaphore(s_movie.room);
-    s_movie.room = NULL;
+    if (s_movie.room)
+    {
+        SDL_DestroySemaphore(s_movie.room);
+        s_movie.room = NULL;
+    }
+
     free(s_movie.slots);
     s_movie.slots = NULL;
 }

@@ -2,14 +2,22 @@
 #include "room_movie.h"
 #include "lom_native_remaster.h"
 
+#include <SDL3/SDL_timer.h>
+
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+int lom_test_executable_path(char* path, size_t size);
+int lom_test_copy_file(const char* from, const char* to);
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
 #include "../support/lom_check.h"
+#include "../support/platform/lom_test_posix.h"
 
 #define MOVIE_WIDTH 1920
 #define MOVIE_HEIGHT 1080
@@ -20,16 +28,7 @@
 #define FIRST_ROW ((MOVIE_HEIGHT - SLOT_HEIGHT) / 2)
 #define WAIT_STEP_MS 2
 #define WAIT_LIMIT_MS 10000
-
-/**
- * @brief Wait a little.
- * @param ms How many milliseconds.
- */
-static void wait_ms(int ms)
-{
-    struct timespec time = {ms / 1000, (long)(ms % 1000) * 1000000};
-    nanosleep(&time, NULL);
-}
+#define PATH_SIZE 4096
 
 /**
  * @brief Stand in for ffmpeg: write frames whose red is the column, green the
@@ -50,6 +49,10 @@ static int decoder_child(int argc, char** argv)
             input = argv[i + 1];
         }
     }
+
+#ifdef _WIN32
+    _setmode(STDOUT_FILENO, _O_BINARY);
+#endif
 
     if (strcmp(input, "broken") == 0)
     {
@@ -94,7 +97,7 @@ static const unsigned char* wait_for_frame(unsigned due)
             return frame;
         }
 
-        wait_ms(WAIT_STEP_MS);
+        SDL_Delay(WAIT_STEP_MS);
     }
 
     return NULL;
@@ -176,7 +179,7 @@ static void check_closing_and_failing(void)
 
     for (int waited = 0; waited < WAIT_LIMIT_MS && !lom_room_movie_failed(); waited += WAIT_STEP_MS)
     {
-        wait_ms(WAIT_STEP_MS);
+        SDL_Delay(WAIT_STEP_MS);
     }
 
     CHECK(lom_room_movie_failed());
@@ -185,30 +188,74 @@ static void check_closing_and_failing(void)
     lom_room_movie_close();
 }
 
+/**
+ * @brief Find this program's file.
+ * @param path Set to it.
+ * @param size Room in @p path.
+ * @return 0, or -1.
+ */
+static int program_path(char* path, size_t size)
+{
+#if defined(_WIN32)
+    return lom_test_executable_path(path, size);
+#elif defined(__APPLE__)
+    uint32_t capacity = (uint32_t)size;
+    return _NSGetExecutablePath(path, &capacity);
+#else
+    const ssize_t length = readlink("/proc/self/exe", path, size - 1);
+
+    if (length <= 0 || (size_t)length >= size - 1)
+    {
+        return -1;
+    }
+
+    path[length] = '\0';
+    return 0;
+#endif
+}
+
+/**
+ * @brief Put this program in a folder as its ffmpeg, and the folder on the PATH.
+ * @param directory The folder.
+ * @param decoder Set to the ffmpeg's path.
+ * @param size Room in @p decoder.
+ */
+static void stand_in_for_ffmpeg(const char* directory, char* decoder, size_t size)
+{
+    char executable[PATH_SIZE];
+
+    CHECK(program_path(executable, sizeof(executable)) == 0);
+#ifdef _WIN32
+    const char* old_path = getenv("PATH");
+    const size_t bytes = strlen(directory) + (old_path ? strlen(old_path) : 0) + 2;
+    char* path = malloc(bytes);
+
+    CHECK(path != NULL);
+    snprintf(path, bytes, "%s;%s", directory, old_path ? old_path : "");
+    snprintf(decoder, size, "%s/ffmpeg.exe", directory);
+    CHECK(lom_test_copy_file(executable, decoder) == 0);
+    CHECK(setenv("PATH", path, 1) == 0);
+    free(path);
+#else
+    snprintf(decoder, size, "%s/ffmpeg", directory);
+    CHECK(symlink(executable, decoder) == 0);
+    CHECK(setenv("PATH", directory, 1) == 0);
+#endif
+    CHECK(setenv("LOM_MOVIE_TEST_DECODER", "1", 1) == 0);
+}
+
 int main(int argc, char** argv)
 {
-    char directory[] = "/tmp/lom-room-movie-test-XXXXXX";
-    char decoder[sizeof(directory) + 8];
-    char executable[4096];
+    char directory[PATH_SIZE];
+    char decoder[PATH_SIZE + 16];
 
     if (getenv("LOM_MOVIE_TEST_DECODER"))
     {
         return decoder_child(argc, argv);
     }
 
-#ifdef __APPLE__
-    uint32_t capacity = sizeof(executable);
-    CHECK(_NSGetExecutablePath(executable, &capacity) == 0);
-#else
-    ssize_t size = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
-    CHECK(size > 0 && (size_t)size < sizeof(executable) - 1);
-    executable[size] = '\0';
-#endif
-    CHECK(mkdtemp(directory) != NULL);
-    snprintf(decoder, sizeof(decoder), "%s/ffmpeg", directory);
-    CHECK(symlink(executable, decoder) == 0);
-    CHECK(setenv("PATH", directory, 1) == 0);
-    CHECK(setenv("LOM_MOVIE_TEST_DECODER", "1", 1) == 0);
+    CHECK(lom_test_make_temp_folder(directory, sizeof(directory), "lom-room-movie-test") != NULL);
+    stand_in_for_ffmpeg(directory, decoder, sizeof(decoder));
     check_frames_in_order();
     check_catching_up();
     check_closing_and_failing();
