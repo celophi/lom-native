@@ -39,6 +39,11 @@ int lom_draw_field_room_extent(int room_width, int room_depth, int* left, int* r
     return lom_remaster_room_extent(room_width, room_depth, left, right);
 }
 
+int lom_draw_field_movie_wide(void)
+{
+    return lom_remaster_room_movie_wide();
+}
+
 void lom_draw_field_tile_copied(const void* to, const void* from)
 {
     lom_remaster_tile_copied(to, from);

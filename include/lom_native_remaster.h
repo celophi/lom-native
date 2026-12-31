@@ -210,6 +210,41 @@ extern "C"
     int lom_native_remaster_movie_path(unsigned movie, char* path, unsigned long size);
 
     /**
+     * @brief Where to play one of the movies that fill the screen inside a room
+     *        from: the Remaster's file, when lom_native_remaster_movie_path
+     *        would play its others and the renderer can draw it in the room.
+     *        They're the four that play behind a boss's death.
+     * @param resource The PS1 movie's resource index.
+     * @param path Set to the file's path.
+     * @param size Room in @p path.
+     * @return Nonzero when the Remaster's movie plays.
+     */
+    int lom_native_remaster_room_movie_path(unsigned resource, char* path, unsigned long size);
+
+#define LOM_REMASTER_ROOM_MOVIE_WIDTH 1920
+#define LOM_REMASTER_ROOM_MOVIE_HEIGHT 1008
+#define LOM_REMASTER_ROOM_MOVIE_MARGIN 8
+
+    /**
+     * @brief Whether the Remaster's movie, which is made for a wide view, plays
+     *        in the room that's loaded (lom_draw_field_movie_wide).
+     * @return Nonzero when it does, or will when the movie starts.
+     */
+    int lom_remaster_room_movie_wide(void);
+
+    /** @brief Start drawing the Remaster's movie in the room, black until its first frame. */
+    void lom_remaster_room_movie_start(void);
+
+    /**
+     * @brief Draw this frame of the Remaster's movie in the room from now on.
+     * @param pixels The frame, blue first, with its margin on every side.
+     */
+    void lom_remaster_room_movie_frame(const void* pixels);
+
+    /** @brief Go back to drawing the PS1's movie in the room. */
+    void lom_remaster_room_movie_stop(void);
+
+    /**
      * @brief Write a Remaster movie's sound, when it isn't in the movie, as an
      *        xWMA file ffmpeg reads. Only the one after you place your home has
      *        this: its MP4's sound is silence, and the Remaster plays the

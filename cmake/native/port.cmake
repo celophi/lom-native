@@ -59,6 +59,7 @@ set(LOM_NATIVE_PORT_SOURCES
     ${LOM_MOVIE_PROCESS_SOURCE}
     src/movie/movie_native.c
     src/movie/movie_source.c
+    src/movie/room_movie.c
     src/overlays/gname_entry.c
     src/overlays/gname_native.c
     src/overlays/gover_native.c
@@ -81,6 +82,7 @@ set(LOM_NATIVE_PORT_SOURCES
     src/remaster/remaster_files_provider.c
     src/cd/disc_files_provider.c
     src/remaster/remaster_movies.c
+    src/remaster/remaster_room_movie.c
     src/remaster/remaster_screens.c
     src/remaster/remaster_text.c
     src/remaster/remaster_text_check.c
