@@ -17,6 +17,8 @@
 #include "movie_decoder.h"
 #include "movie_source.h"
 #include "field_movie_native.h"
+#include "room_movie.h"
+#include "lom_native_remaster.h"
 
 #if UINTPTR_MAX > UINT32_MAX
 _Static_assert(sizeof(MovieState) == 200, "native shared movie state size");
@@ -40,6 +42,10 @@ _Static_assert(offsetof(MovieState, frame_ready) == 157, "FIELD movie ready view
 _Static_assert(offsetof(MovieState, end_state) == 159, "FIELD movie completion view");
 #endif
 
+#define PS1_FRAME_VBLANKS 4
+#define HD_FRAMES_PER_PS1_FRAME 2
+#define HD_FRAME_VBLANKS (PS1_FRAME_VBLANKS / HD_FRAMES_PER_PS1_FRAME)
+
 _Static_assert(sizeof(MovieState) <= MEMORY_MAP_SPACING(0x100), "movie state must fit before controllers");
 
 static struct
@@ -55,7 +61,8 @@ static struct
     unsigned int last_vblank;
 } decoder;
 
-void lom_native_field_movie_shutdown(void)
+/** @brief Close the PS1 movie's decoder and free its frames. */
+static void close_decoder(void)
 {
     if (decoder.pipe != NULL)
     {
@@ -68,6 +75,55 @@ void lom_native_field_movie_shutdown(void)
     free(decoder.pixels);
     decoder.rgb = NULL;
     decoder.pixels = NULL;
+}
+
+void lom_native_field_movie_shutdown(void)
+{
+    close_decoder();
+    lom_room_movie_close();
+    lom_remaster_room_movie_stop();
+}
+
+/**
+ * @brief Start the Remaster's version of a movie, to draw over the PS1's, when
+ *        it has one and its movies are on. The PS1's still plays under it: it's
+ *        what times the scene.
+ * @param resource The PS1 movie's resource index.
+ */
+static void open_hd_movie(unsigned int resource)
+{
+    char path[LOM_MOVIE_PATH_MAX];
+
+    if (lom_native_remaster_room_movie_path(resource, path, sizeof(path)) && lom_room_movie_open(path) == 0)
+    {
+        lom_remaster_room_movie_start();
+    }
+}
+
+/**
+ * @brief Show the Remaster's frame for where the PS1's movie is, two to each of
+ *        the PS1's. If the Remaster's can't be read, go back to the PS1's.
+ * @param vblank The vertical blank count now.
+ */
+static void show_hd_frame(unsigned int vblank)
+{
+    if (decoder.frame_count == 0)
+    {
+        return;
+    }
+
+    const unsigned int since = (vblank - decoder.last_vblank) / HD_FRAME_VBLANKS;
+    const unsigned int extra = since < HD_FRAMES_PER_PS1_FRAME ? since : HD_FRAMES_PER_PS1_FRAME - 1;
+    const void* frame = lom_room_movie_frame((decoder.frame_count - 1) * HD_FRAMES_PER_PS1_FRAME + extra);
+
+    if (frame)
+    {
+        lom_remaster_room_movie_frame(frame);
+    }
+    else if (lom_room_movie_failed())
+    {
+        lom_remaster_room_movie_stop();
+    }
 }
 
 /**
@@ -159,6 +215,7 @@ void movie_init(s32 resource, s32 mode, s32 frames, s32 visible)
         fail_movie("in-scene movie decoder spawn failed");
     }
 
+    open_hd_movie((unsigned int)resource);
     decoder.last_vblank = (unsigned int)VSync(-1);
 
     state->resource_index = (u32)resource;
@@ -187,8 +244,9 @@ void movie_update(void)
 
     unsigned int vblank = (unsigned int)VSync(-1);
 
-    if (vblank - decoder.last_vblank < 4)
+    if (vblank - decoder.last_vblank < PS1_FRAME_VBLANKS)
     {
+        show_hd_frame(vblank);
         return;
     }
 
@@ -232,6 +290,7 @@ void movie_update(void)
     state->chunk_idx = 1 - state->chunk_idx;
     state->rects[MDEC_OUTPUT_RECT_INDEX] = state->rects[state->chunk_idx];
     state->frame_ready = 1;
+    show_hd_frame(vblank);
 
     if (decoder.frame_count == decoder.total_frames)
     {
@@ -249,7 +308,8 @@ void movie_update(void)
             fail_movie("in-scene movie decoder termination failed");
         }
 
-        lom_native_field_movie_shutdown();
+        close_decoder();
+        lom_room_movie_close();
         state->end_of_stream = 1;
         state->end_state = 2;
     }

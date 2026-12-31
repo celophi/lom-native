@@ -25,11 +25,16 @@
 #define COMMAND_SPRITE 0x14
 #define COMMAND_QUAD 0x18
 #define CELL_PS1 0x10000
+#define CELL_MOVIE 0x20000
+#define CELL_PICTURE 0x40000
+#define CELL_NONE 0x80000
+#define CELL_VALUE 0xFFFF
 
 static char s_root[PATH_SIZE];
 static int s_found;
 
 static int s_room_hd;
+static int s_room_movie;
 
 typedef struct
 {
@@ -522,6 +527,8 @@ void lom_remaster_map_ready(const unsigned short* lookup)
 static void forget_room(void)
 {
     s_room_hd = 0;
+    s_room_movie = 0;
+    lom_remaster_room_movie_forget();
     s_swapped = 0;
     s_room_count = 0;
     s_record_count = 0;
@@ -532,23 +539,14 @@ static void forget_room(void)
     }
 }
 
-#define MAP_FILE_ADDRESS 0x80180000u
-#define MAP_OBJECTS_WORD 0x20
 #define MAP_OBJECT_WIDTH 0x30
 #define MAP_OBJECT_DEPTH 0x32
 #define MAX_MAP_OBJECTS 16
 
-/**
- * @brief Read a word of the room's map file by its PS1 address.
- * @param map The map file.
- * @param size Its size.
- * @param address The PS1 address.
- * @return The word, or 0 when it's outside the file.
- */
-static uint32_t map_word(const unsigned char* map, size_t size, uint32_t address)
+uint32_t lom_remaster_map_word(const unsigned char* map, size_t size, uint32_t address)
 {
-    const uint32_t at = address - MAP_FILE_ADDRESS;
-    return address >= MAP_FILE_ADDRESS && at + 4 <= size
+    const uint32_t at = address - LOM_REMASTER_MAP_ADDRESS;
+    return address >= LOM_REMASTER_MAP_ADDRESS && at + 4 <= size
                ? (uint32_t)map[at] | (uint32_t)map[at + 1] << 8 | (uint32_t)map[at + 2] << 16 | (uint32_t)map[at + 3] << 24
                : 0;
 }
@@ -562,12 +560,12 @@ static uint32_t map_word(const unsigned char* map, size_t size, uint32_t address
  */
 static int map_object_sizes(const unsigned char* map, size_t size, uint32_t offsets[MAX_MAP_OBJECTS])
 {
-    const uint32_t list = map_word(map, size, MAP_FILE_ADDRESS + MAP_OBJECTS_WORD);
+    const uint32_t list = lom_remaster_map_word(map, size, LOM_REMASTER_MAP_ADDRESS + LOM_REMASTER_MAP_ROOMS);
     int count = 0;
 
-    for (uint32_t object; list && count < MAX_MAP_OBJECTS && (object = map_word(map, size, list + (uint32_t)count * 4)) != 0; ++count)
+    for (uint32_t object; list && count < MAX_MAP_OBJECTS && (object = lom_remaster_map_word(map, size, list + (uint32_t)count * 4)) != 0; ++count)
     {
-        offsets[count] = object - MAP_FILE_ADDRESS + MAP_OBJECT_WIDTH;
+        offsets[count] = object - LOM_REMASTER_MAP_ADDRESS + MAP_OBJECT_WIDTH;
 
         if (offsets[count] + 4 > size)
         {
@@ -710,6 +708,7 @@ static int32_t use_hd_map(unsigned char* data, int32_t size, size_t room, const 
             s_room_count = ps1_objects;
         }
 
+        lom_remaster_room_movie_restore(data, map_size);
         size = (int32_t)map_size;
         s_map_size = map_size;
         s_room_hd = 1;
@@ -778,6 +777,10 @@ static int32_t replace_map(int32_t resource, unsigned char* data, int32_t size, 
     {
         s_records = calloc(RECORD_SLOTS, sizeof(*s_records));
     }
+
+    s_room_movie = s_records && lom_remaster_room_movie_find(data, (size_t)size);
+    s_swapped = s_room_movie;
+    s_map_size = (size_t)size;
 
     if (!lom_native_remaster_hd_backgrounds() || !lom_native_remaster_hd_supported() || !s_records)
     {
@@ -852,19 +855,29 @@ static unsigned cell_of(const void* record)
 
 void lom_remaster_tile_record(const void* desc, const void* record)
 {
-    if (!s_room_hd || !s_records)
+    if ((!s_room_hd && !s_room_movie) || !s_records)
     {
         return;
     }
 
     const unsigned char* d = desc;
     const unsigned char* map = (const unsigned char*)LOAD_BUFFER_ADDRESS;
-    remember(record, d >= map && d + 4 <= map + s_map_size ? ((((unsigned)d[0] & 1) << 4 | (d[1] & 0xF)) << 8) | d[2] : CELL_PS1);
+    const int in_map = d >= map && d + 4 <= map + s_map_size;
+    const int movie_tile = in_map && s_room_movie ? lom_remaster_room_movie_index((size_t)(d - map)) : -1;
+
+    if (movie_tile >= 0)
+    {
+        remember(record, CELL_MOVIE | (unsigned)movie_tile);
+    }
+    else if (s_room_hd)
+    {
+        remember(record, in_map ? ((((unsigned)d[0] & 1) << 4 | (d[1] & 0xF)) << 8) | d[2] : CELL_PS1);
+    }
 }
 
 void lom_remaster_tile_copied(const void* to, const void* from)
 {
-    if (s_room_hd && s_records)
+    if ((s_room_hd || s_room_movie) && s_records)
     {
         remember(to, cell_of(from));
     }
@@ -872,12 +885,18 @@ void lom_remaster_tile_copied(const void* to, const void* from)
 
 void lom_remaster_tile(void* code, const void* record)
 {
-    if (!s_room_hd)
+    if (!s_room_hd && !s_room_movie)
     {
         return;
     }
 
-    const unsigned cell = s_records ? cell_of(record) : CELL_PS1;
+    unsigned cell = s_records ? cell_of(record) : CELL_PS1;
+
+    if (cell & CELL_MOVIE)
+    {
+        const int drawn = lom_remaster_room_movie_tile(code, (int)(cell & CELL_VALUE));
+        cell = drawn == LOM_REMASTER_ROOM_MOVIE_PS1 ? CELL_PS1 : drawn < 0 ? CELL_NONE : CELL_PICTURE | (unsigned)drawn;
+    }
 
     if (cell == CELL_PS1)
     {
@@ -938,13 +957,26 @@ int lom_remaster_room_extent(int room_width, int room_depth, int* left, int* rig
  * @brief Draw one of the Remaster's tiles in place of a PS1 one.
  * @param xy The four corners, as x and y pairs.
  * @param code The PS1 packet's code word: its color and flags.
- * @param cell The tile: page in the high byte, cell in the low.
+ * @param cell The tile: page in the high byte, cell in the low. For a room's
+ *        movie it's the picture to draw instead, or none.
  * @param tpage The texture page the PS1 used.
  */
 static void draw_cell(const int xy[8], uint32_t code, uint32_t cell, int tpage)
 {
     const unsigned flags = code >> 24;
     const unsigned rgb = flags & 1 ? 0x808080 : code & 0xFFFFFF;
+
+    if (cell & CELL_PICTURE)
+    {
+        lom_remaster_placement_draw(cell & CELL_VALUE, code, xy);
+        return;
+    }
+
+    if (cell == CELL_NONE)
+    {
+        return;
+    }
+
     lom_remaster_pages_draw(xy, (int)(cell >> 8 & 0xFF), (int)(cell & 0xFF), rgb, flags & 2, tpage);
 }
 

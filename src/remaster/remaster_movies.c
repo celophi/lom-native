@@ -1,4 +1,5 @@
 #include "lom_native_remaster.h"
+#include "remaster_files_provider.h"
 #include "remaster_internal.h"
 
 #include <stdint.h>
@@ -14,6 +15,19 @@ static const char* const s_movie_sounds[] = {NULL, "sound/music_0013.psb", NULL,
 
 #define MOVIE_FILES (sizeof(s_movie_files) / sizeof(s_movie_files[0]))
 
+typedef struct
+{
+    unsigned resource;
+    const char* file;
+} RoomMovie;
+
+static const RoomMovie s_room_movies[] = {
+    {0x16AA, "system/movie/houseki"},
+    {0x16AC, "system/movie/awin"},
+    {0x16AE, "system/movie/tiamat"},
+    {0x16B0, "system/movie/mana"},
+};
+
 _Static_assert(sizeof(s_movie_sounds) == sizeof(s_movie_files), "a sound entry for each movie");
 
 /**
@@ -26,10 +40,15 @@ const char* lom_native_remaster_movie_file(unsigned movie)
     return movie < MOVIE_FILES ? s_movie_files[movie] : NULL;
 }
 
-int lom_native_remaster_movie_path(unsigned movie, char* path, unsigned long size)
+/**
+ * @brief Find one of the Remaster's movies, when they're on and it's there.
+ * @param file Its file under the Remaster's data folder, or NULL.
+ * @param path Set to its path.
+ * @param size Room in @p path.
+ * @return Nonzero when it can play.
+ */
+static int find_movie_file(const char* file, char* path, unsigned long size)
 {
-    const char* file = lom_native_remaster_movie_file(movie);
-
     if (!file || !path || size == 0 || !lom_native_remaster_found() || !lom_native_remaster_hd_movies() || !lom_native_remaster_hd_movies_supported())
     {
         return 0;
@@ -40,15 +59,31 @@ int lom_native_remaster_movie_path(unsigned movie, char* path, unsigned long siz
         return 0;
     }
 
-    FILE* check = fopen(path, "rb");
+    const LomRemasterFilesProvider* files = lom_remaster_files_provider();
+    return files->exists(files->context, path);
+}
 
-    if (!check)
+int lom_native_remaster_movie_path(unsigned movie, char* path, unsigned long size)
+{
+    return find_movie_file(lom_native_remaster_movie_file(movie), path, size);
+}
+
+/**
+ * @note The Remaster's room movies are the PS1's remastered too: HOUSEKI.STR is
+ *       houseki, behind JUL_BSS4's boss, AWIN.STR awin (ESL_BSS0), TIAMAT.STR
+ *       tiamat (DRL_BSS3) and MANA.STR mana (SEI_BSS0).
+ */
+int lom_native_remaster_room_movie_path(unsigned resource, char* path, unsigned long size)
+{
+    for (unsigned i = 0; i < sizeof(s_room_movies) / sizeof(s_room_movies[0]); ++i)
     {
-        return 0;
+        if (s_room_movies[i].resource == resource)
+        {
+            return lom_native_remaster_hd_ui_supported() && find_movie_file(s_room_movies[i].file, path, size);
+        }
     }
 
-    fclose(check);
-    return 1;
+    return 0;
 }
 
 /**

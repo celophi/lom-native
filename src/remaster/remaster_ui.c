@@ -17,7 +17,7 @@
 
 #define LAYERS 4
 #define LAYER_SIZE 2048
-#define MARGIN 8
+#define MARGIN LOM_REMASTER_PICTURE_MARGIN
 #define MAX_IMAGES 1024
 #define PLACEMENTS 1024
 #define PATH_SIZE 4096
@@ -1009,6 +1009,54 @@ static int place_picture(int width, int height, int* x, int* y)
 }
 
 /**
+ * @brief Make the pictures' texture, the first time there's one to put in it.
+ * @return Nonzero when the renderer has it.
+ */
+static int texture_ready(void)
+{
+    if (s_texture == 0)
+    {
+        s_texture = lom_remaster_pictures_set(LAYERS, LAYER_SIZE) == 0 ? 1 : -1;
+    }
+
+    return s_texture > 0;
+}
+
+/**
+ * @brief Upload a picture to the texture, in the place it has when it's the
+ *        same size, or else in a new one.
+ * @param image Its entry.
+ * @param w Its width.
+ * @param h Its height.
+ * @param pixels Its pixels, with their margin.
+ * @return 0, or -1 when it doesn't fit or the renderer refuses it.
+ */
+static int upload_picture(Image* image, int w, int h, const void* pixels)
+{
+    const int slot_w = w + 2 * MARGIN, slot_h = h + 2 * MARGIN;
+    int x = image->x - MARGIN, y = image->y - MARGIN, layer = image->layer;
+
+    if (layer < 0 || image->w != w || image->h != h)
+    {
+        layer = place_picture((slot_w + 15) & ~15, (slot_h + 15) & ~15, &x, &y);
+    }
+
+    if (layer < 0 || lom_remaster_pictures_upload(layer, x, y, slot_w, slot_h, pixels) != 0)
+    {
+        image->layer = -1;
+        return -1;
+    }
+
+    image->layer = layer;
+    image->x = x + MARGIN;
+    image->y = y + MARGIN;
+    image->w = w;
+    image->h = h;
+    image->stamp = ++s_stamp;
+    return 0;
+}
+
+/**
  * @brief Find one of the Remaster's pictures in the texture, loading and
  *        uploading it the first time it's asked for.
  * @param file Its PSB file.
@@ -1043,14 +1091,9 @@ static const Image* picture(const char* file, const char* label)
         return NULL;
     }
 
-    if (s_texture == 0)
+    if (!texture_ready())
     {
-        s_texture = lom_remaster_pictures_set(LAYERS, LAYER_SIZE) == 0 ? 1 : -1;
-
-        if (s_texture < 0)
-        {
-            return NULL;
-        }
+        return NULL;
     }
 
     int w = 0, h = 0;
@@ -1062,31 +1105,30 @@ static const Image* picture(const char* file, const char* label)
         return NULL;
     }
 
-    const int slot_w = w + 2 * MARGIN, slot_h = h + 2 * MARGIN;
-    int x = 0, y = 0;
-    const int layer = place_picture((slot_w + 15) & ~15, (slot_h + 15) & ~15, &x, &y);
-
-    if (layer < 0)
-    {
-        free(pixels);
-        return NULL;
-    }
-
-    const int uploaded = lom_remaster_pictures_upload(layer, x, y, slot_w, slot_h, pixels);
+    const int uploaded = upload_picture(image, w, h, pixels);
     free(pixels);
+    return uploaded == 0 ? image : NULL;
+}
 
-    if (uploaded != 0)
+int lom_remaster_picture_put(const char* name, int w, int h, const void* pixels)
+{
+    char key[sizeof(s_images[0].key)];
+    snprintf(key, sizeof(key), "%s#", name);
+
+    if (s_texture < 0 || !supported() || !pixels || w <= 0 || h <= 0)
     {
-        return NULL;
+        return -1;
     }
 
-    image->layer = layer;
-    image->x = x + MARGIN;
-    image->y = y + MARGIN;
-    image->w = w;
-    image->h = h;
-    image->stamp = ++s_stamp;
-    return image;
+    Image* image = find_image(key);
+
+    if ((!image && !(image = new_image(key))) || !texture_ready())
+    {
+        return -1;
+    }
+
+    image->missing = 0;
+    return upload_picture(image, w, h, pixels);
 }
 
 /**
@@ -1127,6 +1169,20 @@ static void replace_sprites(void* code, int stride, int count, const Image* imag
     }
 }
 
+void lom_remaster_placement_draw(uint32_t index, uint32_t code, const int points[8])
+{
+    const unsigned flags = code >> 24;
+
+    for (int drawn = 0; index < PLACEMENTS && drawn < MAX_CHAIN; ++drawn)
+    {
+        const Placement* placement = &s_placements[index];
+        const unsigned rgb = placement->rgb >= 0 ? (unsigned)placement->rgb : flags & 1 ? 0x808080 : code & 0xFFFFFF;
+        const int semi = placement->semi >= 0 ? placement->semi : (int)(flags & 2);
+        lom_remaster_pictures_draw(placement->has_xy ? placement->xy : points, placement->uv, placement->layer, rgb, semi, placement->tpage);
+        index = placement->next < 0 ? PLACEMENTS : (uint32_t)placement->next;
+    }
+}
+
 /**
  * @brief Draw the command replace_sprites made.
  * @param words The command's words.
@@ -1143,22 +1199,11 @@ static int draw_picture(const LomPsyzULong* words, int available, void* userdata
         return 0;
     }
 
-    uint32_t index = (uint32_t)words[2];
-    const uint32_t code = (uint32_t)words[0], top_left = (uint32_t)words[1], bottom_right = (uint32_t)words[3];
+    const uint32_t top_left = (uint32_t)words[1], bottom_right = (uint32_t)words[3];
     const int x0 = (int16_t)(top_left & 0xFFFF), y0 = (int16_t)(top_left >> 16);
     const int x1 = (int16_t)(bottom_right & 0xFFFF), y1 = (int16_t)(bottom_right >> 16);
     const int points[8] = {x0, y0, x1, y0, x0, y1, x1, y1};
-    const unsigned flags = code >> 24;
-
-    for (int drawn = 0; index < PLACEMENTS && drawn < MAX_CHAIN; ++drawn)
-    {
-        const Placement* placement = &s_placements[index];
-        const unsigned rgb = placement->rgb >= 0 ? (unsigned)placement->rgb : flags & 1 ? 0x808080 : code & 0xFFFFFF;
-        const int semi = placement->semi >= 0 ? placement->semi : (int)(flags & 2);
-        lom_remaster_pictures_draw(placement->has_xy ? placement->xy : points, placement->uv, placement->layer, rgb, semi, placement->tpage);
-        index = placement->next < 0 ? PLACEMENTS : (uint32_t)placement->next;
-    }
-
+    lom_remaster_placement_draw((uint32_t)words[2], (uint32_t)words[0], points);
     return 4;
 }
 

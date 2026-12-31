@@ -64,3 +64,14 @@ if(UNIX OR WIN32)
         -Wl,--wrap=SDL_DestroyAudioStream)
     set_property(TARGET lom-movie-audio-output-sdl-specification PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
 endif()
+
+if(UNIX)
+    add_executable(lom-room-movie-integration
+        tests/integration/room_movie_integration.c
+        src/movie/room_movie.c
+        src/movie/movie_decoder.c
+        ${LOM_MOVIE_PROCESS_SOURCE})
+    target_include_directories(lom-room-movie-integration PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src/movie)
+    target_link_libraries(lom-room-movie-integration PRIVATE SDL3::SDL3)
+endif()

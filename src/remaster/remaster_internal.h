@@ -185,6 +185,93 @@ extern "C"
      */
     void lom_remaster_pictures_draw(const int xy[8], const int uv[8], int layer, unsigned rgb, int semi, int tpage);
 
+#define LOM_REMASTER_PICTURE_MARGIN 8
+
+    /**
+     * @brief Put a picture of the port's own among the Remaster's, or replace
+     *        the pixels of one put before, for lom_remaster_picture_place to
+     *        draw by its name with no label (remaster_ui.c). It can be dropped
+     *        when the texture needs the room, so it's for one put again often,
+     *        like a movie's frame.
+     * @param name Its name.
+     * @param w Its width.
+     * @param h Its height.
+     * @param pixels Its pixels as the Remaster stores them, blue first, with
+     *        LOM_REMASTER_PICTURE_MARGIN more on every side.
+     * @return 0, or -1 when it can't be drawn.
+     */
+    int lom_remaster_picture_put(const char* name, int w, int h, const void* pixels);
+
+    /**
+     * @brief Draw a placement and what's chained after it (remaster_ui.c).
+     * @param placement What lom_remaster_picture_place returned. Anything else
+     *        draws nothing.
+     * @param code The code word of the primitive it's drawn for: its color and
+     *        flags.
+     * @param points The four points it goes over when it wasn't placed over its
+     *        own.
+     */
+    void lom_remaster_placement_draw(uint32_t placement, uint32_t code, const int points[8]);
+
+#define LOM_REMASTER_MAP_ADDRESS 0x80180000u
+#define LOM_REMASTER_MAP_ROOMS 0x20
+
+    /**
+     * @brief Read a word of a room's map file by its PS1 address (remaster.c).
+     * @param map The map file.
+     * @param size Its size.
+     * @param address The PS1 address.
+     * @return The word, or 0 when it's outside the file.
+     */
+    uint32_t lom_remaster_map_word(const unsigned char* map, size_t size, uint32_t address);
+
+    /** @brief Forget the last room's movie, and stop drawing it. */
+    void lom_remaster_room_movie_forget(void);
+
+    /**
+     * @brief Look in the PS1's map for a movie that fills the screen, as four
+     *        boss rooms have for the boss's death, and remember its tiles.
+     * @param map The map file.
+     * @param size Its size.
+     * @return Nonzero when it has one.
+     */
+    int lom_remaster_room_movie_find(const unsigned char* map, size_t size);
+
+    /**
+     * @brief Put the PS1's movie tiles back in the Remaster's version of the
+     *        map, whose own are all blank, since the Remaster draws its movies
+     *        another way.
+     * @param map The Remaster's map file, changed in place.
+     * @param size Its size.
+     */
+    void lom_remaster_room_movie_restore(unsigned char* map, size_t size);
+
+    /**
+     * @brief Find which of the movie's tiles a descriptor in the map is.
+     * @param offset Where the descriptor is in the map file.
+     * @return The tile, counting across then down, or -1 when it isn't one.
+     */
+    int lom_remaster_room_movie_index(size_t offset);
+
+    enum
+    {
+        LOM_REMASTER_ROOM_MOVIE_PS1 = -1,
+        LOM_REMASTER_ROOM_MOVIE_COVERED = -2
+    };
+
+    /**
+     * @brief Decide what one of the movie's tiles draws. The first tile of each
+     *        pass over them draws the Remaster's whole frame, which covers the
+     *        others, and reaches past them into the wide view.
+     * @param code The tile's packet's code word. Until the Remaster's first
+     *        frame is ready it's made black here.
+     * @param index Which tile it is, from lom_remaster_room_movie_index.
+     * @return The placement to draw in its place (lom_remaster_placement_draw),
+     *         LOM_REMASTER_ROOM_MOVIE_PS1 to draw the tile, or
+     *         LOM_REMASTER_ROOM_MOVIE_COVERED to draw nothing.
+     */
+    int lom_remaster_room_movie_tile(void* code, int index);
+
     /**
      * @brief Get ready to draw part of one of the Remaster's pictures over
      *        four points on the screen (remaster_ui.c).

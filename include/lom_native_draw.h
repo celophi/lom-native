@@ -159,6 +159,13 @@ extern "C"
     int lom_draw_field_room_extent(int room_width, int room_depth, int* left, int* right);
 
     /**
+     * @brief Whether the room's movie is drawn from one made for a wide view,
+     *        so it covers the sides too.
+     * @return Nonzero when it is. The PS1's movies are as wide as its screen.
+     */
+    int lom_draw_field_movie_wide(void);
+
+    /**
      * @brief Let the renderer take over one background tile's packet, just
      *        built from @p record, before it's chained into a run.
      * @param code The packet's code word: a 16 pixel sprite's (then its

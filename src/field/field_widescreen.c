@@ -361,7 +361,9 @@ LomFieldWidescreenStatus lom_native_field_widescreen_status(int* rejected_object
         return LOM_FIELD_WIDESCREEN_NARROW;
     }
 
-    if (g_field_scene.scene->vlc_table)
+    const int wide_movie = g_field_scene.scene->vlc_table && lom_draw_field_movie_wide();
+
+    if (g_field_scene.scene->vlc_table && !wide_movie)
     {
         return LOM_FIELD_WIDESCREEN_MOVIE;
     }
@@ -389,8 +391,9 @@ LomFieldWidescreenStatus lom_native_field_widescreen_status(int* rejected_object
     for (const FieldObj* object = g_field_scene.scene->objects; object; object = object->next, ++index)
     {
         const FieldObjDef* definition = object->def;
+        const int movie_layer = wide_movie && index == 0;
 
-        if (!definition || !object->parts)
+        if (!definition || !object->parts || movie_layer)
         {
             continue;
         }

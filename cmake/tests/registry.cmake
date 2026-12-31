@@ -137,6 +137,9 @@ if(TARGET lom-gte-color-alias-test)
 endif()
 
 lom_add_test(NAME movie-decoder TIER 0 NO_HEADLESS COMMAND lom-movie-decoder-integration)
+if(TARGET lom-room-movie-integration)
+    lom_add_test(NAME room-movie-reader TIER 0 NO_HEADLESS TIMEOUT 60 COMMAND lom-room-movie-integration)
+endif()
 lom_add_test(NAME portable TIER 0 NO_HEADLESS LABELS platform COMMAND lom-portable-integration)
 lom_add_test(NAME separation-check TIER 0 KIND static NO_HEADLESS LABELS platform
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/testing/separation_check.py")
@@ -178,7 +181,7 @@ lom_add_test(NAME remaster-screens TIER 0 NO_HEADLESS LABELS platform COMMAND lo
 lom_add_test(NAME remaster-text-markup TIER 0 NO_HEADLESS LABELS remaster COMMAND lom-remaster-text-markup-test)
 lom_add_test(NAME remaster-text-export TIER 0 NO_HEADLESS LABELS remaster COMMAND lom-remaster-text-export-test)
 foreach(specification IN ITEMS dialog_box_frame dialog_box_prompt dialog_text_line dialog_text_width encyclopedia_book encyclopedia_picture encyclopedia_word shop_arrow shop_frame shop_text item_name ring_menu_background ring_menu_icon ring_menu_key ring_menu_open
-        save_screen_background save_screen_open save_screen_picture save_screen_text scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
+        save_screen_background save_screen_open save_screen_picture save_screen_text room_movie room_movie_file scene_text screen_fade start_the_game naming_screen_background naming_screen_glyph naming_screen_open naming_screen_text
         title_backdrop title_menu character_select_open character_select_wall character_select_picture character_select_words
         world_select_loaded world_select_picture world_select_zoom
         world_map_label world_map_panel world_map_spirit world_map_status)
